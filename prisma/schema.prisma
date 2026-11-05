@@ -1,0 +1,324 @@
+// 高校体测管理系统 · 数据模型
+// 设计要点：
+// 1. 三角色共用 User 表，学生通过 studentId 关联 Student
+// 2. 成绩唯一约束 (batchId, studentId, itemCode) 保证「重复录分覆盖而非累加」
+// 3. 原始成绩存 String，由评分引擎按项目类型解析（避免 3'42" 被当 3.42 秒）
+// 4. 免测用独立字段，不用 0 分代替，均分分母据此剔除
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+enum Gender {
+  M
+  F
+}
+
+/// 年级：存四档，评分时映射到国标的两套表（大一/大二 → Y1_Y2，大三/大四 → Y3_Y4）
+enum Grade {
+  FRESHMAN  // 大一
+  SOPHOMORE // 大二
+  JUNIOR    // 大三
+  SENIOR    // 大四
+}
+
+enum ActiveStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum ClassStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+enum StudentStatus {
+  ACTIVE
+  LEFT
+}
+
+enum BatchStatus {
+  DRAFT
+  ACTIVE
+  ARCHIVED
+}
+
+/// COMPUTED = 系统按国标算的；IMPORTED = 历史导入的（可能只有总分无明细）
+enum ResultSource {
+  COMPUTED
+  IMPORTED
+}
+
+model User {
+  id                 String       @id @default(cuid())
+  /// 教师/管理员 = 手机号；学生 = 完整学号
+  loginName          String       @unique
+  passwordHash       String
+  role               Role
+  displayName        String
+  /// 初始密码未改时为 true，登录后提示一次（不强制）
+  mustChangePassword Boolean      @default(true)
+  status             ActiveStatus @default(ACTIVE)
+
+  /// 仅 STUDENT 角色有值
+  studentId String?  @unique
+  student   Student? @relation(fields: [studentId], references: [id], onDelete: SetNull)
+
+  teachingClasses ClassGroup[] @relation("TeacherClasses")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([role])
+}
+
+model ClassGroup {
+  id         String      @id @default(cuid())
+  name       String
+  schoolYear String
+  teacherId  String
+  teacher    User        @relation("TeacherClasses", fields: [teacherId], references: [id], onDelete: Restrict)
+  status     ClassStatus @default(ACTIVE)
+  /// 演示数据标记：只有带此标记的班级才会被「清空演示数据」删除
+  isDemo     Boolean     @default(false)
+
+  students Student[]
+  batches  Batch[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([teacherId])
+  @@unique([teacherId, name, schoolYear])
+}
+
+model Student {
+  id        String        @id @default(cuid())
+  studentNo String        @unique
+  name      String
+  gender    Gender
+  grade     Grade
+  classId   String
+  class     ClassGroup    @relation(fields: [classId], references: [id], onDelete: Cascade)
+  status    StudentStatus @default(ACTIVE)
+
+  user    User?
+  scores  ScoreRecord[]
+  results BatchResult[]
+  aiArtifacts AiArtifact[]
+  /// 健美操训练记录（试验性评分，与国标成绩完全分离）
+  aerobicSessions AerobicSession[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([classId])
+  @@index([classId, grade])
+}
+
+model Batch {
+  id              String      @id @default(cuid())
+  classId         String
+  class           ClassGroup  @relation(fields: [classId], references: [id], onDelete: Cascade)
+  schoolYear      String
+  name            String
+  testDate        DateTime
+  /// 绑定的国标版本，改版后历史批次不被重算
+  standardVersion String      @default("2014")
+  status          BatchStatus @default(ACTIVE)
+
+  scores  ScoreRecord[]
+  results BatchResult[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([classId, schoolYear, name])
+  @@index([classId, status])
+}
+
+model ScoreRecord {
+  id        String  @id @default(cuid())
+  batchId   String
+  batch     Batch   @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  studentId String
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  /// bmi 不存记录（由身高体重实时算），其余：vitalCapacity / sprint50 /
+  /// sitAndReach / standingLongJump / pullUp / sitUp60 / run1000 / run800
+  itemCode String
+  /// 原始值统一存字符串："4300" / "7.1" / "3'42\""
+  rawValue String
+  /// 免测：不进均分分母
+  isExempt Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([batchId, studentId, itemCode])
+  @@index([batchId])
+  @@index([studentId])
+}
+
+model BatchResult {
+  id        String  @id @default(cuid())
+  batchId   String
+  batch     Batch   @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  studentId String
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+
+  standardScore Float?
+  bonusScore    Int?
+  totalScore    Float?
+  grade         String?
+  /// 逐项明细快照 [{code,name,weight,raw,score,weighted,bonus}]
+  itemScores    Json?
+  source        ResultSource @default(COMPUTED)
+  computedAt    DateTime     @default(now())
+
+  @@unique([batchId, studentId])
+  @@index([batchId, grade])
+}
+
+model AiArtifact {
+  id        String  @id @default(cuid())
+  type      String  // ADVICE | BRIEF | QA
+  studentId String?
+  student   Student? @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  batchId   String?
+
+  prompt    String  @db.Text
+  content   Json
+  model     String
+  /// 生成时用的建议版本，便于日后批量失效
+  revision  Int     @default(1)
+
+  createdAt DateTime @default(now())
+
+  @@unique([type, studentId, batchId, revision])
+  @@index([studentId])
+}
+
+/// 操作审计：谁在什么时候改了什么。只记录有争议价值的操作，不做全量埋点。
+model AuditLog {
+  id        String   @id @default(cuid())
+  actorId   String
+  actorName String
+  actorRole String
+  /// SCORE_SAVE | STUDENT_ADD | STUDENT_UPDATE | STUDENT_DELETE | BATCH_CREATE | BATCH_RENAME | BATCH_DELETE | CLASS_CREATE | CLASS_DELETE
+  action    String
+  classId   String?
+  batchId   String?
+  studentId String?
+  /// 人可读的摘要，如「张三 总分 66.7 → 71.2」
+  summary   String
+  /// 结构化明细（改动前后的值）
+  detail    Json?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([classId, createdAt])
+  @@index([action, createdAt])
+}
+
+/* ═══════════════════ 健美操 AI 动作识别（试验性） ═══════════════════
+ *
+ * 与上面的国标成绩体系**完全隔离**：
+ *  - 不进 ScoreRecord / BatchResult。评分引擎只遍历 standard.items，
+ *    写一个 aerobics 的 itemCode 不会被计分，反而会污染成绩表。
+ *  - 页面上必须标注「试验性」，不参与体质健康标准计算。
+ *  - 分数由浏览器端算出，可被篡改，因此 source 恒为 CLIENT，
+ *    只作训练参考；要用于考核必须先做教师复核。
+ */
+
+enum AerobicRoutineStatus {
+  ACTIVE
+  ARCHIVED
+}
+
+/// 标准动作模板：教师用摄像头录一遍套路，浏览器端抽 33 点存下来
+model AerobicRoutine {
+  id          String  @id @default(cuid())
+  name        String
+  description String?
+  /// 套路级别，如 LEVEL_1（大众健美操一级）
+  level       String  @default("LEVEL_1")
+
+  /// 量化后的关键点帧数据（bytea）。每帧 166 字节，3 分钟约 300KB。
+  /// 用 Bytes 而不是 Json：jsonb 会把 18 万个数字拆成独立节点，膨胀到 4–6MB。
+  frameData   Bytes
+  frameCount  Int
+  /// 录制采样率（Hz）
+  sampleFps   Float   @default(10)
+  durationMs  Int
+
+  /// 录制元信息：{ videoW, videoH, aspect, model, delegate, clampCount, device, appVersion }
+  meta        Json
+  /// 段落划分 [{ name, startMs, endMs, auto }]
+  segments    Json?
+
+  createdById String
+  status      AerobicRoutineStatus @default(ACTIVE)
+  /// 模板版本，改一次加一，历史记录据此区分口径
+  templateVersion Int @default(1)
+
+  sessions AerobicSession[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([status, createdAt])
+  @@index([createdById])
+}
+
+/// 一次训练记录。只存聚合结果，不上传任何原始视频或关键点序列
+model AerobicSession {
+  id        String         @id @default(cuid())
+  routineId String
+  routine   AerobicRoutine @relation(fields: [routineId], references: [id], onDelete: Restrict)
+
+  studentId String
+  student   Student @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  /// 冗余班级 id，教师按班查询时不必再 join 学生表
+  classId   String
+
+  /// 试验性总分 0–100；null = 有效帧不足，本次不评分
+  totalScore Float?
+  /// 五维得分 { posture, amplitude, symmetry, completeness, rhythm }
+  dimensionScores Json
+  /// 逐段得分 [{ name, startMs, endMs, score, worstJoint, worstJointDeviation }]
+  segmentScores   Json?
+  /// 反馈项 [{ code, level, text, metric, metricUnit }]
+  feedback        Json
+
+  durationMs      Int
+  validFrameRatio Float
+  avgInferFps     Float
+  sampleFps       Float
+
+  /// 结果来源。浏览器端计算 = CLIENT，可被篡改
+  source         String @default("CLIENT")
+  /// 评分规则版本，规则改了旧记录仍可解释
+  scoringVersion String @default("exp-v1")
+  templateVersion Int
+
+  /// 设备信息 { ua, delegate, model, dpr }，用于排查设备差异
+  deviceInfo Json?
+
+  createdAt DateTime @default(now())
+
+  @@index([studentId, createdAt])
+  @@index([classId, createdAt])
+  @@index([routineId])
+}

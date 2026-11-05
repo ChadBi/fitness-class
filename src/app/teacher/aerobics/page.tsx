@@ -1,0 +1,219 @@
+import Link from "next/link";
+import { AppShell } from "@/components/app-shell";
+import { RoutineActions } from "@/components/aerobics/routine-actions";
+import { Empty, SectionTitle, StatStrip } from "@/components/ui";
+import { requireTeacherPage } from "@/lib/auth/guards";
+import { prisma } from "@/lib/db";
+import { teacherNav } from "@/lib/nav";
+import { EXPERIMENTAL_NOTICE } from "@/lib/pose/config";
+import { experimentalBand } from "@/lib/pose/scoring-config";
+
+/**
+ * 教师端健美操管理。
+ *
+ * 注意路由优先级：`/teacher/aerobics` 是静态段，会盖过 `/teacher/[classId]`，
+ * 因此它不受班级 layout 的归属校验保护——这里必须自己调 requireTeacherPage()。
+ * 学生训练记录按「我带的班」过滤，不是全库可见。
+ */
+
+function fmtDate(d: Date): string {
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  return `${m}-${day}`;
+}
+
+function fmtDuration(ms: number): string {
+  const s = Math.round(ms / 1000);
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+}
+
+export default async function TeacherAerobicsPage() {
+  const session = await requireTeacherPage();
+
+  const scope = { student: { class: { teacherId: session.uid } } };
+
+  const [routines, sessions, agg] = await Promise.all([
+    prisma.aerobicRoutine.findMany({
+      where: { status: "ACTIVE" },
+      select: {
+        id: true,
+        name: true,
+        level: true,
+        durationMs: true,
+        segments: true,
+        createdAt: true,
+        _count: { select: { sessions: true } },
+      },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.aerobicSession.findMany({
+      where: scope,
+      orderBy: { createdAt: "desc" },
+      take: 20,
+      select: {
+        id: true,
+        totalScore: true,
+        createdAt: true,
+        durationMs: true,
+        student: { select: { name: true, studentNo: true, class: { select: { name: true } } } },
+        routine: { select: { id: true, name: true } },
+      },
+    }),
+    prisma.aerobicSession.aggregate({
+      where: scope,
+      _count: { _all: true },
+      _avg: { totalScore: true },
+    }),
+  ]);
+
+  const totalSessions = agg._count._all;
+  const avgScore = agg._avg.totalScore;
+
+  return (
+    <AppShell
+      role="TEACHER"
+      userName={session.name}
+      subtitle="健美操训练管理"
+      nav={teacherNav()}
+      actions={
+        <Link href="/teacher/aerobics/record" className="btn-primary">
+          录制新套路
+        </Link>
+      }
+    >
+      <div className="mb-4">
+        <h1 className="display text-[20px]">健美操训练</h1>
+        <p className="mt-1 text-[12.5px] leading-relaxed text-sub">
+          用摄像头录一遍标准动作作为模板；学生的动作在浏览器端与模板做时序对齐后评分。
+          全程不上传视频。
+        </p>
+      </div>
+
+      <StatStrip
+        className="mb-6"
+        items={[
+          { label: "可用套路", value: routines.length, unit: "套" },
+          { label: "训练次数", value: totalSessions, unit: "次" },
+          {
+            label: "平均分",
+            value: avgScore === null ? "—" : avgScore.toFixed(1),
+            hint: "仅统计已评分记录",
+          },
+        ]}
+      />
+
+      <SectionTitle
+        title="标准动作模板"
+        desc="模板来自教师录制，不是预置数据"
+        action={
+          <Link href="/teacher/aerobics/record" className="text-[12px] text-brand hover:underline">
+            录制新套路
+          </Link>
+        }
+      />
+
+      {routines.length === 0 ? (
+        <div className="mb-7">
+          <Empty
+            title="还没有标准动作模板"
+            desc="点击「录制新套路」，用摄像头录一遍动作，系统会自动提取 33 个关键点存为模板。"
+          />
+        </div>
+      ) : (
+        <div className="card mb-7 overflow-hidden">
+          <table className="w-full">
+            <thead>
+              <tr>
+                <th className="th">套路</th>
+                <th className="th">级别</th>
+                <th className="th">时长</th>
+                <th className="th">分段</th>
+                <th className="th">训练次数</th>
+                <th className="th">创建</th>
+                <th className="th" />
+              </tr>
+            </thead>
+            <tbody>
+              {routines.map((r) => {
+                const segCount = Array.isArray(r.segments) ? r.segments.length : 0;
+                return (
+                  <tr key={r.id}>
+                    <td className="td">
+                      <Link href={`/teacher/aerobics/${r.id}`} className="font-semibold text-ink hover:text-brand">
+                        {r.name}
+                      </Link>
+                    </td>
+                    <td className="td text-sub">{r.level}</td>
+                    <td className="td num">{fmtDuration(r.durationMs)}</td>
+                    <td className="td num">{segCount || "—"}</td>
+                    <td className="td num">{r._count.sessions}</td>
+                    <td className="td num text-sub">{fmtDate(r.createdAt)}</td>
+                    <td className="td text-right">
+                      <RoutineActions routineId={r.id} name={r.name} />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <SectionTitle title="学生训练记录" desc="最近 20 次，仅包含我带的班级" />
+
+      {sessions.length === 0 ? (
+        <Empty title="还没有学生训练" desc="学生完成训练后，记录会出现在这里。" />
+      ) : (
+        <div className="card overflow-hidden">
+          <table className="w-full">
+            <thead>
+              <tr>
+                <th className="th">时间</th>
+                <th className="th">学生</th>
+                <th className="th">班级</th>
+                <th className="th">套路</th>
+                <th className="th">总分</th>
+                <th className="th">等级</th>
+                <th className="th">用时</th>
+              </tr>
+            </thead>
+            <tbody>
+              {sessions.map((s) => (
+                <tr key={s.id}>
+                  <td className="td num text-sub">{fmtDate(s.createdAt)}</td>
+                  <td className="td text-ink">
+                    {s.student.name}
+                    <span className="ml-1.5 text-[11px] text-sub">{s.student.studentNo}</span>
+                  </td>
+                  <td className="td text-sub">{s.student.class.name}</td>
+                  <td className="td text-body">{s.routine.name}</td>
+                  <td className="td num font-bold">
+                    {s.totalScore === null ? (
+                      <span className="text-sub">未评分</span>
+                    ) : (
+                      s.totalScore.toFixed(1)
+                    )}
+                  </td>
+                  <td className="td">
+                    {s.totalScore === null ? (
+                      <span className="text-sub">—</span>
+                    ) : (
+                      <span className="tag border-line text-body">
+                        {experimentalBand(s.totalScore)}
+                      </span>
+                    )}
+                  </td>
+                  <td className="td num text-sub">{fmtDuration(s.durationMs)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      <p className="mt-4 rounded-btn border border-line bg-well px-3 py-2 text-[11.5px] leading-relaxed text-sub">
+        {EXPERIMENTAL_NOTICE} 分数由学生浏览器计算，教师可据此观察训练情况，但不应直接作为课程成绩录入。
+      </p>
+    </AppShell>
+  );
+}

@@ -1,0 +1,280 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── 品牌字体：得意黑 ──
+   只给数字用（大号成绩、指标）。文字用系统中文字体，保证可读与加载速度。 */
+@font-face {
+  font-family: "Smiley Sans";
+  src: url("/fonts/smiley-sans.woff2") format("woff2");
+  font-weight: 400;
+  /* 得意黑本身自带倾斜，必须声明 normal，否则 font-style: normal 的文字匹配不上 */
+  font-style: normal;
+  font-display: swap;
+}
+
+/* ── 主题变量 ──
+   深色为默认；html.light 覆盖成浅色。组件里只用语义色名，不写具体颜色值。 */
+:root {
+  --c-canvas: 7 11 20;
+  --c-card: 14 21 36;
+  --c-well: 10 16 28;
+  --c-line: 28 39 57;
+  --c-line-strong: 42 56 80;
+  --c-ink: 233 238 248;
+  --c-body: 169 182 204;
+  --c-sub: 113 130 156;
+
+  --c-brand: 76 141 255;
+  --c-brand-soft: 16 32 60;
+  --c-brand-line: 36 64 107;
+  --c-brand-dark: 37 99 235;
+
+  --c-track: 61 214 196;
+  --c-track-soft: 12 42 42;
+  --c-track-line: 27 74 72;
+
+  --c-rail: 5 8 15;
+  --c-rail-soft: 16 26 43;
+  --c-rail-line: 26 36 54;
+  --c-rail-text: 185 198 220;
+  --c-rail-dim: 108 124 149;
+
+  /* 登录封面。**跟随主题**，和侧边栏同一套逻辑：
+     深色下比 canvas 亮一档（读作浮起的面板），浅色下是纯白（读作封面纸）。
+     文字色不另立一套，直接复用 --c-ink / --c-body / --c-sub / --c-line，
+     这样「颜色统一」不是口号——封面里出现的每个色都能在别处找到同一个来源。 */
+  --c-cover: 10 16 30;
+  --c-cover-ink: 233 238 248;
+  --c-cover-text: 169 182 204;
+  --c-cover-dim: 113 130 156;
+  --c-cover-line: 28 39 57;
+
+  --c-excellent: 52 211 153;
+  --c-good: 96 165 250;
+  --c-pass: 251 191 36;
+  --c-fail: 248 113 113;
+  --c-excellent-soft: 12 43 34;
+  --c-good-soft: 14 35 64;
+  --c-pass-soft: 42 31 11;
+  --c-fail-soft: 46 21 23;
+  --c-excellent-line: 28 83 67;
+  --c-good-line: 31 68 112;
+  --c-pass-line: 90 67 24;
+  --c-fail-line: 92 42 44;
+
+  --c-s50: 241 245 251;
+  --c-s100: 220 228 240;
+  --c-s200: 185 198 220;
+  --c-s300: 140 155 181;
+  --c-s400: 108 124 149;
+  --c-s500: 84 99 122;
+  --c-s600: 63 76 96;
+  --c-s700: 44 55 72;
+  --c-s800: 27 36 50;
+  --c-s900: 14 21 36;
+}
+
+html.light {
+  --c-canvas: 247 249 252;
+  --c-card: 255 255 255;
+  --c-well: 241 245 250;
+  --c-line: 226 233 242;
+  --c-line-strong: 203 213 229;
+  --c-ink: 12 21 36;
+  --c-body: 58 71 89;
+  --c-sub: 100 116 139;
+
+  --c-brand: 37 99 235;
+  --c-brand-soft: 239 245 255;
+  --c-brand-line: 199 219 255;
+  --c-brand-dark: 29 78 216;
+
+  --c-track: 13 148 136;
+  --c-track-soft: 236 253 250;
+  --c-track-line: 178 232 226;
+
+  --c-rail: 255 255 255;
+  --c-rail-soft: 239 244 251;
+  --c-rail-line: 226 233 242;
+  --c-rail-text: 58 71 89;
+  --c-rail-dim: 122 135 152;
+
+  /* 登录封面：浅色主题下就是白纸，与右侧 canvas 底色靠一条发丝线分开。
+     dim 直接用和 --c-sub 同一个值——白底上 122 135 152 只有 3.5:1，
+     11px 的小字不达标；100 116 139 是 4.7:1。 */
+  --c-cover: 255 255 255;
+  --c-cover-ink: 12 21 36;
+  --c-cover-text: 58 71 89;
+  --c-cover-dim: 100 116 139;
+  --c-cover-line: 226 233 242;
+
+  --c-excellent: 4 120 87;
+  --c-good: 29 78 216;
+  --c-pass: 180 83 9;
+  --c-fail: 220 38 38;
+  --c-excellent-soft: 236 253 245;
+  --c-good-soft: 239 246 255;
+  --c-pass-soft: 255 251 235;
+  --c-fail-soft: 254 242 242;
+  --c-excellent-line: 167 243 208;
+  --c-good-line: 191 219 254;
+  --c-pass-line: 253 230 138;
+  --c-fail-line: 254 202 202;
+
+  --c-s50: 248 250 252;
+  --c-s100: 241 245 249;
+  --c-s200: 226 232 240;
+  --c-s300: 203 213 225;
+  --c-s400: 148 163 184;
+  --c-s500: 100 116 139;
+  --c-s600: 71 85 105;
+  --c-s700: 51 65 85;
+  --c-s800: 30 41 59;
+  --c-s900: 15 23 42;
+}
+
+@layer base {
+  html {
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    color-scheme: dark;
+  }
+  html.light {
+    color-scheme: light;
+  }
+  body {
+    @apply bg-canvas text-body;
+    font-size: 14px;
+    line-height: 1.6;
+  }
+  .tabular {
+    font-variant-numeric: tabular-nums;
+  }
+  ::selection {
+    @apply bg-brand/30 text-white;
+  }
+  /* 深色底上默认滚动条太亮，压暗 */
+  * {
+    scrollbar-color: #2a3850 transparent;
+  }
+}
+
+@layer components {
+  .card {
+    @apply rounded-card border border-line bg-card;
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+  }
+
+  /* 数字：得意黑 + 等宽，像计时牌 */
+  .num {
+    font-family: "Smiley Sans", -apple-system, BlinkMacSystemFont, "PingFang SC",
+      "Microsoft YaHei", sans-serif;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+
+  /* 标题：系统中文字体，靠字重与紧字距撑起精度感，不抢数字的风头 */
+  .display {
+    @apply font-bold text-ink;
+    letter-spacing: -0.01em;
+  }
+
+  .btn {
+    @apply inline-flex items-center justify-center gap-1.5 rounded-btn px-3.5 py-2
+           text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-brand-dark text-white hover:bg-brand;
+  }
+  .btn-ghost {
+    @apply btn border border-line bg-card text-body hover:border-line-strong hover:text-ink;
+  }
+
+  .input {
+    @apply w-full rounded-btn border border-line bg-well px-3 py-2 text-[14px] text-ink
+           placeholder:text-slate-400 focus:border-brand focus:outline-none
+           focus:ring-2 focus:ring-brand/20;
+  }
+  .label {
+    @apply mb-1.5 block text-[12.5px] font-semibold text-ink;
+  }
+
+  .tag {
+    @apply inline-flex shrink-0 items-center whitespace-nowrap rounded-[3px] border px-1.5 py-[1px]
+           text-[11px] font-bold leading-[18px];
+  }
+
+  .th {
+    @apply whitespace-nowrap bg-well px-3 py-2 text-left text-[11px] font-bold
+           uppercase tracking-[0.04em] text-sub;
+  }
+  .td {
+    @apply border-t border-line px-3 py-2 align-middle text-[13px] text-body;
+  }
+}
+
+/* ── 骨架屏占位块 ── */
+@layer components {
+  .sk {
+    @apply rounded-[3px] bg-slate-800;
+    background-image: linear-gradient(
+      90deg,
+      transparent 0%,
+      rgba(255, 255, 255, 0.06) 50%,
+      transparent 100%
+    );
+    background-size: 220px 100%;
+    background-repeat: no-repeat;
+    background-position: -220px 0;
+    animation: sk-shimmer 1.5s ease-in-out infinite;
+  }
+}
+
+@keyframes sk-shimmer {
+  to {
+    background-position: calc(100% + 220px) 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sk {
+    animation: none;
+    background-image: none;
+  }
+}
+
+/* ── 打印：深色界面直接印会一片黑，强制转成浅底深字 ── */
+@media print {
+  body {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+    background: #fff;
+  }
+  .card,
+  .th {
+    background: #fff !important;
+    box-shadow: none;
+    break-inside: avoid;
+  }
+  /* 深色主题的文字在纸上不可读，统一压成近黑；等级语义靠文字本身，不依赖颜色 */
+  body,
+  h1,
+  h2,
+  h3,
+  p,
+  span,
+  td,
+  th,
+  dt,
+  dd,
+  li,
+  a,
+  div {
+    color: #111 !important;
+    border-color: #ddd !important;
+  }
+  a[href]::after {
+    content: none !important;
+  }
+}

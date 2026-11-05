@@ -1,0 +1,103 @@
+# 高校体测管理系统 · 生产编排
+#
+# 与宿主机上已有服务完全隔离：
+#   · 独立 compose 项目名与网络，不与 moment 项目共用
+#   · 数据库不映射任何宿主机端口（宿主机 5432 已被 openGauss 占用）
+#   · 应用只监听 127.0.0.1:3000，由系统 nginx 反向代理，不直接对外
+#
+# 常用命令：
+#   docker compose -f docker-compose.prod.yml --env-file .env.production up -d --build
+#   docker compose -f docker-compose.prod.yml run --rm migrate
+#   docker compose -f docker-compose.prod.yml logs -f app
+
+name: fitness-class
+
+services:
+  db:
+    # 国内服务器拉不到 Docker Hub 时，用 .env.production 里的 POSTGRES_IMAGE 换成镜像源
+    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-fitness}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请在 .env.production 中设置 POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB:-fitness}
+      TZ: Asia/Shanghai
+    # 关键：不映射宿主机端口，只在 compose 内网可达
+    expose:
+      - "5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-fitness} -d ${POSTGRES_DB:-fitness}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: runner
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+        PRISMA_MIRROR: ${PRISMA_MIRROR:-https://registry.npmmirror.com/-/binary/prisma}
+        # NEXT_PUBLIC_* 构建期内联，必须在这里传，运行时改环境变量无效
+        NEXT_PUBLIC_POSE_ASSET_BASE_URL: ${NEXT_PUBLIC_POSE_ASSET_BASE_URL:-}
+        NEXT_PUBLIC_POSE_ASSET_VERSION: ${NEXT_PUBLIC_POSE_ASSET_VERSION:-1.1.1}
+        NEXT_PUBLIC_POSE_MODEL: ${NEXT_PUBLIC_POSE_MODEL:-lite}
+        NEXT_PUBLIC_POSE_DELEGATE: ${NEXT_PUBLIC_POSE_DELEGATE:-GPU}
+        NEXT_PUBLIC_POSE_INFER_FPS: ${NEXT_PUBLIC_POSE_INFER_FPS:-15}
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    # 固定 DNS：宿主机走 systemd-resolved（options timeout:1），
+    # 上游稍慢就 EAI_AGAIN，AI 调用会偶发失败。这里绕开本地桩，直连公共 DNS。
+    dns:
+      - ${DNS_PRIMARY:-223.5.5.5}
+      - ${DNS_SECONDARY:-119.29.29.29}
+    environment:
+      NODE_ENV: production
+      TZ: Asia/Shanghai
+      # 这台机器的容器 IPv6 出网不通，而域名解析会返回 AAAA 记录，
+      # Node 默认会先试 IPv6，结果卡到超时。强制 IPv4 优先。
+      NODE_OPTIONS: --dns-result-order=ipv4first
+      DATABASE_URL: postgresql://${POSTGRES_USER:-fitness}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-fitness}?schema=public
+      AUTH_SECRET: ${AUTH_SECRET:?请在 .env.production 中设置 AUTH_SECRET}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_BASE_URL: ${DEEPSEEK_BASE_URL:-https://api.deepseek.com}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-chat}
+      AI_REASONING: ${AI_REASONING:-off}
+      # 长输出（班级简报）在慢线路上会顶到超时，默认放宽到 90 秒
+      AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-90000}
+    # 只绑本机，外部访问一律经过 nginx
+    ports:
+      - "127.0.0.1:${APP_PORT:-3000}:3000"
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+
+  # 一次性迁移任务，不常驻
+  migrate:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: migrator
+      args:
+        NODE_IMAGE: ${NODE_IMAGE:-node:22-alpine}
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmmirror.com}
+        PRISMA_MIRROR: ${PRISMA_MIRROR:-https://registry.npmmirror.com/-/binary/prisma}
+    profiles: ["tools"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-fitness}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-fitness}?schema=public
+
+volumes:
+  pgdata:
+    name: fitness-class-pgdata

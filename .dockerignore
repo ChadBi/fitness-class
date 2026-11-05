@@ -1,0 +1,16 @@
+node_modules
+.next
+.git
+.gitignore
+*.md
+!README.md
+docs
+ref
+scripts
+.env
+.env.*
+!.env.example
+npm-debug.log*
+*.tsbuildinfo
+.next-build
+format-failures.txt

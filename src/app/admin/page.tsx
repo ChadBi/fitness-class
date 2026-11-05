@@ -1,0 +1,125 @@
+import { prisma } from "@/lib/db";
+import { requireAdminPage } from "@/lib/auth/guards";
+import { AppShell } from "@/components/app-shell";
+import { adminNav } from "@/lib/nav";
+import { StatCard, SectionTitle, GradeBadge, Empty } from "@/components/ui";
+
+
+export default async function AdminHome() {
+  const session = await requireAdminPage();
+
+  // 计数与班级列表互不依赖，一次并发
+  const [teacherCount, studentCount, classCount, batchCount, classes] = await Promise.all([
+    prisma.user.count({ where: { role: "TEACHER", status: "ACTIVE" } }),
+    prisma.student.count({ where: { status: "ACTIVE" } }),
+    prisma.classGroup.count({ where: { status: "ACTIVE" } }),
+    prisma.batch.count({ where: { status: "ACTIVE" } }),
+    prisma.classGroup.findMany({
+      where: { status: "ACTIVE" },
+      orderBy: { createdAt: "asc" },
+      include: {
+        teacher: { select: { displayName: true, loginName: true } },
+        _count: { select: { students: true } },
+        batches: { where: { status: "ACTIVE" }, orderBy: { testDate: "desc" }, take: 1 },
+      },
+    }),
+  ]);
+
+  // 所有班级的最新批次成绩一次取回，避免逐班查询（N+1）
+  const batchIds = classes.map((c) => c.batches[0]?.id).filter((x): x is string => !!x);
+  const allResults = batchIds.length
+    ? await prisma.batchResult.findMany({
+        where: { batchId: { in: batchIds } },
+        select: { batchId: true, grade: true, totalScore: true },
+      })
+    : [];
+
+  const statsByBatch = new Map<string, { tested: number; pass: number; sum: number }>();
+  for (const r of allResults) {
+    if (!r.grade || r.grade === "免测" || r.totalScore == null) continue;
+    const s = statsByBatch.get(r.batchId) ?? { tested: 0, pass: 0, sum: 0 };
+    s.tested++;
+    s.sum += r.totalScore;
+    if (r.grade !== "不及格") s.pass++;
+    statsByBatch.set(r.batchId, s);
+  }
+
+  const rows = classes.map((c) => {
+    const batch = c.batches[0] ?? null;
+    const st = batch ? statsByBatch.get(batch.id) : undefined;
+    const tested = st?.tested ?? 0;
+    const avg = tested ? (st?.sum ?? 0) / tested : null;
+    const grade =
+      tested && st
+        ? st.pass / tested >= 0.9
+          ? "优秀"
+          : st.pass / tested >= 0.8
+          ? "良好"
+          : st.pass / tested >= 0.6
+          ? "及格"
+          : "不及格"
+        : null;
+    return { ...c, avg, grade, tested, batchName: batch?.name ?? null };
+  });
+
+  return (
+    <AppShell role="ADMIN" userName={session.name} subtitle="只读视图 · 不修改教学数据" nav={adminNav}>
+      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatCard label="教师" value={teacherCount} unit="人" />
+        <StatCard label="班级" value={classCount} unit="个" />
+        <StatCard label="学生" value={studentCount} unit="人" />
+        <StatCard label="测试批次" value={batchCount} unit="个" />
+      </div>
+
+      <SectionTitle title="全部班级" desc="管理员可查看全部班级，但不能修改成绩与名单" />
+
+      {rows.length === 0 ? (
+        <Empty title="还没有班级" desc="教师创建班级后会出现在这里。" />
+      ) : (
+        <div className="card overflow-hidden">
+          <div className="overflow-x-auto">
+<table className="w-full min-w-[760px]">
+            <thead>
+              <tr>
+                <th className="th">班级</th>
+                <th className="th w-[110px]">任课教师</th>
+                <th className="th w-[70px] text-right">人数</th>
+                <th className="th w-[80px] text-right">已测</th>
+                <th className="th w-[80px] text-right">均分</th>
+                <th className="th w-[90px]">综合</th>
+                <th className="th w-[150px]">最新批次</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((c) => (
+                <tr key={c.id}>
+                  <td className="td font-medium text-ink">{c.name}</td>
+                  <td className="td text-body">{c.teacher.displayName}</td>
+                  <td className="td tabular text-right">{c._count.students}</td>
+                  <td className="td tabular text-right">{c.tested}</td>
+                  <td className="td tabular text-right font-semibold text-ink">
+                    {c.avg != null ? c.avg.toFixed(1) : "—"}
+                  </td>
+                  <td className="td">
+                    <GradeBadge grade={c.grade} />
+                  </td>
+                  <td className="td text-sub">{c.batchName ?? "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+</div>
+        </div>
+      )}
+
+      <div className="mt-6 rounded-card border border-line bg-canvas px-4 py-3.5">
+        <p className="text-[12px] font-semibold text-ink">管理员权限说明</p>
+        <p className="mt-1 text-[11.5px] leading-relaxed text-sub">
+          管理员负责教师账号与系统参数，<b className="text-ink">不参与教学数据录入</b>。
+          这样一旦出现分数争议，可以按账号权限界定来源。
+          所有改分、动名单、动批次的操作都会记入<b className="text-ink">操作审计</b>，可在左侧「操作审计」页按时间追溯。
+        </p>
+      </div>
+    </AppShell>
+  );
+}

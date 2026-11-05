@@ -1,0 +1,26 @@
+# 目录名含中文，Docker 无法自动推导项目名，必须显式指定
+name: fitness-class
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: fitness-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: fitness
+      POSTGRES_PASSWORD: fitness_dev_pwd
+      POSTGRES_DB: fitness
+      TZ: Asia/Shanghai
+    ports:
+      # 仅本机可访问，不对局域网暴露
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fitness -d fitness"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdata:
