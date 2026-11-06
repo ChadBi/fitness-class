@@ -8,7 +8,7 @@
  *
  * 它做的事：
  *   1. 起本地服务器 serve 视频 + MediaPipe SDK
- *   2. 系统 Chrome 里从线上真实 URL 加载 wasm 与模型，按 10Hz（POSE_RECORD_FPS）采样
+ *   2. 系统 Chrome 里从线上真实 URL 加载 wasm 与模型，按 POSE_RECORD_FPS（当前 30Hz）采样
  *   3. 用项目自己的 encodeTemplate 量化成 bytea（每帧 166 字节）
  *   4. multipart 上传到 /api/aerobics/routines，走的是教师录制完全相同的接口与校验
  *
@@ -50,7 +50,7 @@ function flag(name: string): boolean {
 
 const VIDEO = arg("video", "E:/python/AIPE/AIPEdev/video/标准teas.mp4");
 const NAME = arg("name", "大众健美操一级（标准示范）");
-const DESC = arg("desc", "由标准示范视频离线生成，采样 10Hz");
+const DESC = arg("desc", `由标准示范视频离线生成，采样 ${POSE_RECORD_FPS}Hz`);
 const LEVEL = arg("level", "LEVEL_1");
 const API = arg("api", "https://tice.chaina1.com").replace(/\/+$/, "");
 const TEACHER = arg("teacher", "13900000001");
