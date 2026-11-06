@@ -59,8 +59,8 @@ export function useReferencePrefs(hasVideo: boolean) {
     setRate: useCallback((v: number) => update({ rate: v === 0.5 ? 0.5 : 1 }), [update]),
     sound: stored.sound ?? true,
     setSound: useCallback((v: boolean) => update({ sound: v }), [update]),
-    /** 默认关闭：浏览器不允许有声自动播放，点一下才开 */
-    videoSound: stored.videoSound ?? false,
+    /** 默认开启；浏览器不允许有声自动播放，首次点击后才会真的出声 */
+    videoSound: stored.videoSound ?? true,
     setVideoSound: useCallback((v: boolean) => update({ videoSound: v }), [update]),
   };
 }

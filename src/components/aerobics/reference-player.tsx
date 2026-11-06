@@ -87,6 +87,12 @@ export function ReferencePlayer({
   const [videoFailed, setVideoFailed] = useState(false);
   /** 视频是否已经能出画面（没缓冲完时显示「加载中」，避免看着像坏了） */
   const [videoReady, setVideoReady] = useState(false);
+  /**
+   * 是否已经有过用户手势。浏览器只允许「带声音的播放」发生在手势之后：
+   * 偏好默认开，但要等用户第一次点击（切视图、点播放、开始训练都算）才真的出声。
+   * 在那之前视频照常静音播放，画面与时间轴不受影响。
+   */
+  const [audioUnlocked, setAudioUnlocked] = useState(false);
 
   const track = useMemo(() => prepareDisplayTrack(template), [template]);
   const duration = Math.max(1, template.durationMs);
@@ -95,15 +101,19 @@ export function ReferencePlayer({
   // 视频放不了（编码不支持/网络失败/文件缺失）时自动退回骨架，别让学生对着黑屏
   const effView: ReferenceView = hasVideo ? view : "skeleton";
   const showVideo = effView !== "skeleton";
+  /** 需要声音，并且已经拿到用户手势 */
+  const audioActive = hasVideo && !!sound && audioUnlocked;
+  /** 想要声音但还没被浏览器放行：提示一下，点击页面即可 */
+  const audioPending = hasVideo && !!sound && !audioUnlocked && videoReady;
 
   // 所有会变的输入放进 ref：rAF 循环只建一次，不随 props 重启
   const live = useRef({
     timeMs, clock, autoplay, playing, rate, loop, video, effView, mirror,
-    drawStyle, highlight, onTime, track, duration, meta: template.meta,
+    drawStyle, highlight, onTime, track, duration, meta: template.meta, audioActive,
   });
   live.current = {
     timeMs, clock, autoplay, playing, rate, loop, video, effView, mirror,
-    drawStyle, highlight, onTime, track, duration, meta: template.meta,
+    drawStyle, highlight, onTime, track, duration, meta: template.meta, audioActive,
   };
 
   const internalRef = useRef(0);
@@ -117,6 +127,41 @@ export function ReferencePlayer({
     setVideoFailed(false);
     setVideoReady(false);
   }, [video?.src]);
+
+  /**
+   * 先试着直接带声播放：有些浏览器/用户已经有足够媒体互动历史会放行，
+   * 这样「默认开」就真的进页面就有音乐。被拒时退回静音，等首次点击再解锁。
+   */
+  useEffect(() => {
+    if (!sound || !video || videoFailed || audioUnlocked || !videoReady) return;
+    const v = videoRef.current;
+    if (!v) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        v.muted = false;
+        await v.play();
+        if (!cancelled) setAudioUnlocked(true);
+      } catch {
+        v.muted = true;
+        if (!cancelled) setAudioUnlocked(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [sound, video, videoFailed, audioUnlocked, videoReady]);
+
+  useEffect(() => {
+    if (audioUnlocked) return;
+    const unlock = () => setAudioUnlocked(true);
+    window.addEventListener("pointerdown", unlock, { once: true, capture: true });
+    window.addEventListener("keydown", unlock, { once: true, capture: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock, true);
+      window.removeEventListener("keydown", unlock, true);
+    };
+  }, [audioUnlocked]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -151,7 +196,8 @@ export function ReferencePlayer({
       const dt = lastNow ? Math.min(100, now - lastNow) : 0;
       lastNow = now;
       const v = videoRef.current;
-      const videoActive = !!v && !!p.video && p.effView !== "skeleton";
+      // 纯骨架视图也可以只放声音：把视频当作「不显示的音轨」继续走时间轴
+      const videoActive = !!v && !!p.video && (p.effView !== "skeleton" || p.audioActive);
       const offsetMs = p.video?.offsetMs ?? 0;
 
       // ── 1. 取当前模板时间 ──
@@ -221,11 +267,11 @@ export function ReferencePlayer({
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  // 切回纯骨架时暂停视频，省解码
+  // 切回纯骨架时暂停视频省解码；但如果还要放原声，就不能暂停
   useEffect(() => {
     const v = videoRef.current;
-    if (v && !showVideo && !v.paused) v.pause();
-  }, [showVideo]);
+    if (v && !showVideo && !audioActive && !v.paused) v.pause();
+  }, [showVideo, audioActive]);
 
   return (
     <div
@@ -237,7 +283,7 @@ export function ReferencePlayer({
           <video
             ref={videoRef}
             src={video.src}
-            muted={!sound}
+            muted={!audioActive}
             playsInline
             preload="auto"
             disablePictureInPicture
@@ -255,6 +301,13 @@ export function ReferencePlayer({
       {label && (
         <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-black/55 px-2 py-[2px] text-[11px] font-bold text-white backdrop-blur-sm">
           {label}
+        </span>
+      )}
+      {video && !videoFailed && audioPending && (
+        <span className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+          <span className="rounded-full bg-black/55 px-3 py-1 text-[11.5px] text-white/85 backdrop-blur-sm">
+            点击页面任意处即可播放原声
+          </span>
         </span>
       )}
       {video && !videoFailed && showVideo && !videoReady && (
