@@ -37,8 +37,16 @@ import { ModelGate } from "./model-gate";
 
 /** 一帧的产出，交给父组件决定怎么用 */
 export interface LiveFrame {
-  /** 相对组件开始运行的毫秒数 */
+  /** 相对组件开始运行的毫秒数（推理完成时刻，训练评分用） */
   t: number;
+  /**
+   * 这一帧在摄像头画面上的呈现时刻（video.currentTime × 1000）。
+   * 录制模板必须用它：推理有几十到几百毫秒的耗时，
+   * 用完成时刻当时间戳会让模板整体晚于画面，回放时骨架就比人慢半拍。
+   */
+  mediaMs?: number;
+  /** 推理开始前的 performance.now()（用于计算示范视频偏移，不含推理耗时） */
+  perfMs?: number;
   /** 原始关键点，用于绘制 */
   raw: PoseLandmarks | null;
   /** 归一化 + 平滑后的关键点，用于计算特征 */
@@ -359,6 +367,9 @@ export function PoseStage({
       }
       lastInfer = now;
 
+      // 推理开始前取时间：perfMs 不含推理耗时，mediaMs 就是画面自己的时钟
+      const perfMs = performance.now();
+      const mediaMs = video.currentTime * 1000;
       const t0 = performance.now();
       const lms = detectFromVideo(landmarkerRef.current, video, nextTimestamp());
       const cost = performance.now() - t0;
@@ -384,7 +395,7 @@ export function PoseStage({
         t
       );
 
-      onFrameRef.current?.({ t, raw: lms, norm });
+      onFrameRef.current?.({ t, raw: lms, norm, mediaMs, perfMs });
 
       // 统计每秒上报一次，避免高频 setState 引起重渲染
       if (now - lastEmit >= 1000) {

@@ -32,6 +32,8 @@ import {
   encodeTemplate,
   type SegmentBoundary,
 } from "@/lib/pose/template";
+import { calibrateVideoOffset } from "@/lib/pose/calibrate";
+import { resampleToUniform } from "@/lib/pose/uniform";
 import type {
   PoseFrame,
   PoseLandmarks,
@@ -49,6 +51,8 @@ type Stage = "idle" | "ready" | "countdown" | "arming" | "recording" | "preview"
 
 interface Draft {
   data: Uint8Array;
+  /** 原始采样帧（未裁剪），裁剪时按时间切片后重新编码 */
+  frames: PoseFrame[];
   meta: TemplateMeta;
   /** 实测采样率（帧/秒），不是配置常量 */
   sampleFps: number;
@@ -62,17 +66,6 @@ interface Draft {
 
 const SAMPLE_INTERVAL = 1000 / POSE_RECORD_FPS;
 
-/**
- * 从帧数与时长反算真实采样率。
- *
- * 服务端校验 `sampleFps ∈ [1, 30]`，且要求 `frameCount / sampleFps >= 时长 × 0.5`，
- * 所以这里必须夹在合法区间内；保留一位小数，避免 5.87 这种值让回放越跑越偏。
- */
-function clampSampleFps(frameCount: number, durationMs: number): number {
-  if (frameCount < 2 || durationMs <= 0) return POSE_RECORD_FPS;
-  const fps = ((frameCount - 1) / durationMs) * 1000;
-  return Math.max(1, Math.min(30, Math.round(fps * 10) / 10));
-}
 
 const LEVELS = [
   { value: "LEVEL_1", label: "大众健美操 一级" },
@@ -115,9 +108,18 @@ export function RoutineRecorder() {
   const [playing, setPlaying] = useState(true);
   const [cuts, setCuts] = useState<SegmentBoundary[]>([]);
 
+  /** 裁剪区间（相对录制起点，毫秒）与骨架对齐微调（毫秒） */
+  const [trimStart, setTrimStart] = useState(0);
+  const [trimEnd, setTrimEnd] = useState(0);
+  const [alignMs, setAlignMs] = useState(0);
   /** 回放：跳转请求与视图 */
   const [seekReq, setSeekReq] = useState<{ t: number; key: number } | undefined>(undefined);
   const [previewView, setPreviewView] = useState<ReferenceView>("video");
+  const [previewSound, setPreviewSound] = useState(true);
+  /** 录制后自动校准骨架/视频对齐 */
+  const [calibrating, setCalibrating] = useState(false);
+  const [calibInfo, setCalibInfo] = useState<{ offsetMs: number; error: number } | null>(null);
+  const aliveRef = useRef(true);
   const [keepVideo, setKeepVideo] = useState(true);
   const [recBytes, setRecBytes] = useState(0);
   const [upload, setUpload] = useState<UploadProgress | null>(null);
@@ -159,8 +161,10 @@ export function RoutineRecorder() {
     if (startPendingRef.current) {
       startPendingRef.current = false;
       recordingRef.current = true;
-      recordStartRef.current = f.t;
-      t0PerfRef.current = performance.now();
+      // 模板时间用画面时间（mediaMs），偏移用推理开始前的 perfMs：
+      // 否则推理耗时会被算进模板，回放时骨架比人慢半拍
+      recordStartRef.current = f.mediaMs ?? f.t;
+      t0PerfRef.current = f.perfMs ?? performance.now();
       lastSampleRef.current = -1;
       lastUiRef.current = 0;
       currentRelRef.current = 0;
@@ -172,7 +176,7 @@ export function RoutineRecorder() {
 
     if (!recordingRef.current) return;
 
-    const rel = f.t - recordStartRef.current;
+    const rel = (f.mediaMs ?? f.t) - recordStartRef.current;
     if (rel < 0) return;
     currentRelRef.current = rel;
 
@@ -293,7 +297,16 @@ export function RoutineRecorder() {
       return;
     }
 
-    const enc = encodeTemplate(frames);
+    // 关键：先按真实时间重采样到等间隔网格，再编码。
+    // 否则模板里「平均帧率」与实际间隔不符，回放时骨架会在部分段落抢跑/拖后。
+    const uni = resampleToUniform(frames);
+    if (uni.frames.length < 6) {
+      setError("录制时间太短，请重新录制。");
+      framesRef.current = [];
+      setStage("ready");
+      return;
+    }
+    const enc = encodeTemplate(uni.frames);
     const { w, h } = videoSizeRef.current;
     const meta: TemplateMeta = {
       videoW: w,
@@ -313,7 +326,8 @@ export function RoutineRecorder() {
      * 声明 10 而实际只有 5.9，学生端看到的参照动画会跑快 1.7 倍然后卡在半路。
      * 这里从首末帧时间戳反算，声明多少就真是多少。
      */
-    const sampleFps = clampSampleFps(enc.frameCount, enc.durationMs);
+    // 重采样后 fps 由网格决定，不再反算
+    const sampleFps = uni.fps;
 
     const template = decodeTemplate(enc.data, meta, [], sampleFps, enc.frameCount);
 
@@ -328,6 +342,7 @@ export function RoutineRecorder() {
 
     setDraft({
       data: enc.data,
+      frames: uni.frames,
       meta,
       sampleFps,
       durationMs: enc.durationMs,
@@ -336,7 +351,30 @@ export function RoutineRecorder() {
       clampCount: enc.clampCount,
       video,
     });
+    setTrimStart(0);
+    setTrimEnd(enc.durationMs);
+    setAlignMs(0);
     setPreviewView(video ? "video" : "skeleton");
+    setCalibInfo(null);
+    if (video) {
+      // 用录好的视频反推真实偏移：MediaRecorder 起录预热无法从 API 拿到，只能实测
+      setCalibrating(true);
+      void calibrateVideoOffset({
+        template,
+        videoUrl: video.url,
+        roughOffsetMs: video.offsetMs,
+        onProgress: () => undefined,
+      })
+        .then((res) => {
+          if (!aliveRef.current || !res) return;
+          setCalibInfo({ offsetMs: res.offsetMs, error: res.error });
+          // 只校正视频偏移；模板本身不受影响
+          setDraft((d) => (d?.video ? { ...d, video: { ...d.video, offsetMs: res.offsetMs } } : d));
+        })
+        .finally(() => {
+          if (aliveRef.current) setCalibrating(false);
+        });
+    }
     // 分段从零开始，由教师在时间轴上标
     setCuts([]);
     setPreviewTime(0);
@@ -369,29 +407,96 @@ export function RoutineRecorder() {
   }, []);
 
   useEffect(() => {
+    aliveRef.current = true;
     return () => {
+      aliveRef.current = false;
       if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
       demoRef.current?.cancel();
     };
   }, []);
 
-  /* ─────────────────────── 分段 ─────────────────────── */
+  /* ─────────────────────── 裁剪与分段 ─────────────────────── */
 
+  /**
+   * 裁剪后的模板与视频偏移。
+   *
+   * 裁剪只做「逻辑裁剪」：帧序列按区间切片并整体前移，视频文件不重编码，
+   * 只把视频起始偏移往后挪 realStart —— 播放器按偏移取帧，被裁掉的片段永远不会出现。
+   * 不需要服务端 ffmpeg，保存几乎瞬时；原始视频也保留，以后想改区间还能重来。
+   *
+   * 帧序列在录制结束时已经被重采样成等间隔网格，所以按索引切片与按时间切片等价，
+   * 切出来的帧时间戳仍然严格等于「帧序号 / fps」。
+   */
+  const edited = useMemo(() => {
+    if (!draft) return null;
+    const step = 1000 / draft.sampleFps;
+    const maxIdx = Math.max(0, draft.frames.length - 1);
+    const startIdx = Math.max(0, Math.min(Math.round(trimStart / step), maxIdx - 4));
+    const endIdx = Math.max(startIdx + 4, Math.min(Math.round((trimEnd || draft.durationMs) / step), maxIdx));
+    const sliced = draft.frames
+      .slice(startIdx, endIdx + 1)
+      .map((f, i) => ({ t: i * step, landmarks: f.landmarks }));
+    if (sliced.length < 5) return null;
+    const enc = encodeTemplate(sliced);
+    const template = decodeTemplate(enc.data, draft.meta, [], draft.sampleFps, enc.frameCount);
+    const realStart = startIdx * step;
+    const realEnd = endIdx * step;
+    const videoOffsetMs = draft.video
+      ? Math.max(0, Math.round(draft.video.offsetMs + realStart + alignMs))
+      : 0;
+    return {
+      data: enc.data,
+      meta: draft.meta,
+      sampleFps: draft.sampleFps,
+      durationMs: enc.durationMs,
+      frameCount: enc.frameCount,
+      template,
+      clampCount: enc.clampCount,
+      video: draft.video ? { ...draft.video, offsetMs: videoOffsetMs } : null,
+      start: realStart,
+      end: realEnd,
+    };
+  }, [draft, trimStart, trimEnd, alignMs]);
+
+  /** 裁剪区间一变，分段的基准就变了：清掉让老师重标，避免半截分段 */
+  const trimKeyRef = useRef("");
+  useEffect(() => {
+    if (!draft) return;
+    const key = `${Math.round(trimStart)}-${Math.round(trimEnd)}`;
+    if (trimKeyRef.current && trimKeyRef.current !== key) {
+      setCuts([]);
+      setPreviewTime(0);
+      setSeekReq({ t: 0, key: Date.now() });
+    }
+    trimKeyRef.current = key;
+  }, [draft, trimStart, trimEnd]);
+
+  /** 裁剪把时长改短后，播放头不能停在区间外 */
+  useEffect(() => {
+    if (!edited) return;
+    setPreviewTime((t) => Math.min(t, edited.durationMs));
+  }, [edited]);
+
+  /** 分段按裁剪后的时长生成 */
   const segments: RoutineSegment[] = useMemo(
-    () => (draft ? buildSegments(cuts, draft.durationMs, 4) : []),
-    [cuts, draft]
+    () => (edited ? buildSegments(cuts, edited.durationMs, 4) : []),
+    [cuts, edited]
   );
 
+
+
+
+
   const addCutAtPlayhead = useCallback(() => {
-    if (!draft) return;
+    if (!draft || !edited) return;
     const t = Math.round(previewTime);
-    if (t < 300 || t > draft.durationMs - 300) {
+    if (t < 300 || t > edited.durationMs - 300) {
       setError("分界点太靠近开头或结尾，换一个位置再试。");
       return;
     }
     setError(null);
     setCuts((prev) => [...prev, { t }].sort((a, b) => a.t - b.t));
-  }, [draft, previewTime]);
+  }, [draft, edited, previewTime]);
 
   const removeCut = useCallback((t: number) => {
     setCuts((prev) => prev.filter((c) => c.t !== t));
@@ -400,7 +505,7 @@ export function RoutineRecorder() {
   /* ─────────────────────── 保存 ─────────────────────── */
 
   const save = useCallback(async () => {
-    if (!draft) return;
+    if (!draft || !edited) return;
     if (!name.trim()) {
       setError("请填写套路名称");
       return;
@@ -417,16 +522,16 @@ export function RoutineRecorder() {
           name: name.trim(),
           description: description.trim() || undefined,
           level,
-          sampleFps: draft.sampleFps,
-          frameCount: draft.frameCount,
-          durationMs: draft.durationMs,
-          meta: draft.meta,
+          sampleFps: edited.sampleFps,
+          frameCount: edited.frameCount,
+          durationMs: edited.durationMs,
+          meta: edited.meta,
           segments,
         })
       );
       // slice() 保证 Blob 拿到的是独立且大小精确的 buffer，
       // 直接传 .buffer 在视图有偏移时会把多余字节也带上
-      const payload = draft.data.slice();
+      const payload = edited.data.slice();
       fd.set(
         "frames",
         new Blob([payload.buffer as ArrayBuffer], { type: "application/octet-stream" }),
@@ -446,8 +551,8 @@ export function RoutineRecorder() {
 
       const id = json.routine.id;
       setSavedId(id);
-      if (draft.video && keepVideo) {
-        const up = await uploadDemoVideo(id, draft.video.blob, draft.video.mime, draft.video.offsetMs, setUpload);
+      if (edited.video && keepVideo) {
+        const up = await uploadDemoVideo(id, edited.video.blob, edited.video.mime, edited.video.offsetMs, setUpload);
         if (!up.ok) {
           // 模板（骨架）已经保存成功，视频可以重试或跳过
           setError(`骨架模板已保存，但示范视频上传失败：${up.error}`);
@@ -461,13 +566,13 @@ export function RoutineRecorder() {
       setError(err instanceof Error ? err.message : "保存失败，请检查网络");
       setStage("preview");
     }
-  }, [draft, name, description, level, segments, router, keepVideo]);
+  }, [draft, edited, name, description, level, segments, router, keepVideo]);
 
   const retryVideo = useCallback(async () => {
-    if (!draft?.video || !savedId) return;
+    if (!edited?.video || !savedId) return;
     setStage("saving");
     setError(null);
-    const up = await uploadDemoVideo(savedId, draft.video.blob, draft.video.mime, draft.video.offsetMs, setUpload);
+    const up = await uploadDemoVideo(savedId, edited.video.blob, edited.video.mime, edited.video.offsetMs, setUpload);
     if (!up.ok) {
       setError(`示范视频上传失败：${up.error}`);
       setStage("preview");
@@ -475,11 +580,11 @@ export function RoutineRecorder() {
     }
     router.push(`/teacher/aerobics/${savedId}`);
     router.refresh();
-  }, [draft, savedId, router]);
+  }, [edited, savedId, router]);
 
   const previewVideo: RoutineVideo | null = useMemo(
-    () => (draft?.video ? { src: draft.video.url, mime: draft.video.mime, offsetMs: draft.video.offsetMs } : null),
-    [draft]
+    () => (edited?.video ? { src: edited.video.url, mime: edited.video.mime, offsetMs: edited.video.offsetMs } : null),
+    [edited]
   );
 
   /* ─────────────────────── 渲染 ─────────────────────── */
@@ -525,19 +630,32 @@ export function RoutineRecorder() {
             {topBar}
 
             <ReferencePlayer
-              template={draft.template}
+              template={edited?.template ?? draft.template}
               playing={playing}
               seek={seekReq}
               onTime={setPreviewTime}
               video={previewVideo}
               view={previewView}
+              sound={previewSound}
               drawStyle="skin"
               bare
               label={null}
               className="h-full w-full"
             />
-            <div className="absolute right-3 top-14 z-30">
+            <div className="absolute right-3 top-14 z-30 flex items-center gap-1.5">
               <ReferenceViewToggle value={previewView} onChange={setPreviewView} hasVideo={!!previewVideo} />
+              {previewVideo && (
+                <button
+                  type="button"
+                  onClick={() => setPreviewSound((v) => !v)}
+                  aria-pressed={previewSound}
+                  aria-label={previewSound ? "关闭示范视频原声" : "开启示范视频原声"}
+                  title={previewSound ? "原声：开" : "原声：关"}
+                  className={`${stageBtnGhost} !px-2.5`}
+                >
+                  {previewSound ? "原声开" : "原声关"}
+                </button>
+              )}
             </div>
 
             <div className="absolute inset-x-0 bottom-0 z-20 space-y-2 bg-gradient-to-t from-black/90 via-black/70 to-transparent p-4 pt-10">
@@ -550,7 +668,7 @@ export function RoutineRecorder() {
                   {playing ? "暂停" : "播放"}
                 </button>
                 <span className="num text-[12px] text-white/80">
-                  {fmt(previewTime)} / {fmt(draft.durationMs)}
+                  {fmt(previewTime)} / {fmt(edited?.durationMs ?? draft.durationMs)}
                 </span>
                 <span className="text-[11.5px] text-white/55">
                   共 {segments.length} 段
@@ -558,24 +676,42 @@ export function RoutineRecorder() {
                 </span>
               </div>
 
-              {/* 时间轴：点哪跳哪 */}
+              {/*
+                时间轴按「原始录制时长」画：被裁掉的头部/尾部压暗，播放头在裁剪区间内移动。
+                点哪跳哪，跳到区间外时自动夹到区间内。
+              */}
               <div
                 className="relative h-9 w-full cursor-pointer overflow-hidden rounded-lg bg-white/10"
                 onPointerDown={(e) => {
                   const r = e.currentTarget.getBoundingClientRect();
                   const ratio = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-                  const t = ratio * draft.durationMs;
+                  const raw = ratio * draft.durationMs;
+                  const start = edited?.start ?? 0;
+                  const end = edited?.end ?? draft.durationMs;
+                  const clamped = Math.min(end, Math.max(start, raw));
+                  const t = clamped - start;
                   setPreviewTime(t);
                   setSeekReq({ t, key: Date.now() });
                   setPlaying(false);
                 }}
               >
+                {/* 裁剪区间 */}
+                {edited && (
+                  <>
+                    <div
+                      className="absolute inset-y-0 bg-brand/15"
+                      style={{ left: `${(edited.start / draft.durationMs) * 100}%`, width: `${((edited.end - edited.start) / draft.durationMs) * 100}%` }}
+                    />
+                    <div className="absolute inset-y-0 left-0 bg-black/55" style={{ width: `${(edited.start / draft.durationMs) * 100}%` }} />
+                    <div className="absolute inset-y-0 right-0 bg-black/55" style={{ width: `${((draft.durationMs - edited.end) / draft.durationMs) * 100}%` }} />
+                  </>
+                )}
                 {segments.map((s, i) => (
                   <div
                     key={`${s.startMs}-${i}`}
-                    className={`absolute inset-y-0 ${i % 2 ? "bg-brand/30" : "bg-brand/15"}`}
+                    className={`absolute inset-y-0 border-r border-black/30 ${i % 2 ? "bg-brand/25" : "bg-brand/10"}`}
                     style={{
-                      left: `${(s.startMs / draft.durationMs) * 100}%`,
+                      left: `${(((edited?.start ?? 0) + s.startMs) / draft.durationMs) * 100}%`,
                       width: `${((s.endMs - s.startMs) / draft.durationMs) * 100}%`,
                     }}
                   />
@@ -584,14 +720,108 @@ export function RoutineRecorder() {
                   <div
                     key={`cut-${c.t}`}
                     className="absolute inset-y-0 w-[2px] bg-white/90"
-                    style={{ left: `${(c.t / draft.durationMs) * 100}%` }}
+                    style={{ left: `${(((edited?.start ?? 0) + c.t) / draft.durationMs) * 100}%` }}
                   />
                 ))}
                 <div
                   className="absolute inset-y-0 w-[2px] bg-grade-fail"
-                  style={{ left: `${(previewTime / draft.durationMs) * 100}%` }}
+                  style={{ left: `${(((edited?.start ?? 0) + previewTime) / draft.durationMs) * 100}%` }}
                 />
               </div>
+
+              {/* 裁剪：前后各拖一个把手，把按开始/结束按钮前后的多余片段去掉 */}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                <label className="flex items-center gap-2 text-[11.5px] text-white/75">
+                  <span className="w-10 shrink-0">起点</span>
+                  <input
+                    type="range"
+                    min={0}
+                    max={Math.max(0, draft.durationMs - 400)}
+                    step={50}
+                    value={trimStart}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setTrimStart(Math.min(v, trimEnd - 400));
+                    }}
+                    className="h-1.5 flex-1 cursor-pointer accent-brand"
+                    aria-label="裁剪起点"
+                  />
+                  <span className="num w-12 shrink-0 text-right">{fmt(trimStart)}</span>
+                </label>
+                <label className="flex items-center gap-2 text-[11.5px] text-white/75">
+                  <span className="w-10 shrink-0">终点</span>
+                  <input
+                    type="range"
+                    min={400}
+                    max={draft.durationMs}
+                    step={50}
+                    value={trimEnd}
+                    onChange={(e) => {
+                      const v = Number(e.target.value);
+                      setTrimEnd(Math.max(v, trimStart + 400));
+                    }}
+                    className="h-1.5 flex-1 cursor-pointer accent-brand"
+                    aria-label="裁剪终点"
+                  />
+                  <span className="num w-12 shrink-0 text-right">{fmt(trimEnd)}</span>
+                </label>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  className={stageBtnGhost}
+                  onClick={() => setTrimStart(Math.min(Math.round((edited?.start ?? 0) + previewTime), trimEnd - 400))}
+                >
+                  以当前位置为起点
+                </button>
+                <button
+                  type="button"
+                  className={stageBtnGhost}
+                  onClick={() => setTrimEnd(Math.max(Math.round((edited?.start ?? 0) + previewTime), trimStart + 400))}
+                >
+                  以当前位置为终点
+                </button>
+                <button
+                  type="button"
+                  className={stageBtnGhost}
+                  onClick={() => {
+                    setTrimStart(0);
+                    setTrimEnd(draft.durationMs);
+                    setAlignMs(0);
+                  }}
+                >
+                  重置裁剪
+                </button>
+                <span className="text-[11.5px] text-white/55">
+                  裁剪后 {(Math.max(400, (edited?.end ?? 0) - (edited?.start ?? 0)) / 1000).toFixed(1)}s
+                </span>
+              </div>
+
+              {/* 骨架对齐微调：叠加视图里边看边调，写进视频偏移 */}
+              {previewVideo && (
+                <label className="flex items-center gap-2 rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-[11.5px] text-white/75">
+                  <span className="shrink-0">骨架对齐</span>
+                  <input
+                    type="range"
+                    min={-500}
+                    max={500}
+                    step={25}
+                    value={alignMs}
+                    onChange={(e) => setAlignMs(Number(e.target.value))}
+                    className="h-1.5 flex-1 cursor-pointer accent-brand"
+                    aria-label="骨架对齐微调"
+                  />
+                  <span className="num w-16 shrink-0 text-right">{alignMs > 0 ? `+${alignMs}` : alignMs}ms</span>
+                  <button
+                    type="button"
+                    onClick={() => setAlignMs(0)}
+                    className="shrink-0 rounded-full bg-white/10 px-2 py-0.5 text-[11px] text-white/85 hover:bg-white/20"
+                  >
+                    归零
+                  </button>
+                </label>
+              )}
 
               <div className="flex flex-wrap items-center gap-2">
                 <button type="button" className={stageBtn} onClick={addCutAtPlayhead}>
@@ -626,8 +856,8 @@ export function RoutineRecorder() {
               <div className="flex items-baseline justify-between">
                 <span className="text-[13px] font-semibold text-ink">确认并保存</span>
                 <span className="num text-[12px] text-sub">
-                  {(draft.durationMs / 1000).toFixed(1)}s · {draft.frameCount} 帧 ·{" "}
-                  {(draft.data.byteLength / 1024).toFixed(0)}KB
+                  {((edited?.durationMs ?? draft.durationMs) / 1000).toFixed(1)}s · {edited?.frameCount ?? draft.frameCount} 帧 ·{" "}
+                  {((edited?.data.byteLength ?? draft.data.byteLength) / 1024).toFixed(0)}KB
                 </span>
               </div>
 
@@ -679,11 +909,13 @@ export function RoutineRecorder() {
 
               <div className="rounded-btn border border-line bg-well px-3 py-2">
                 <p className="text-[11.5px] leading-relaxed text-sub">
-                  录制宽高比 {draft.meta.aspect.toFixed(2)}，实测 {draft.sampleFps} 帧/秒，
+                  录制宽高比 {draft.meta.aspect.toFixed(2)}，实测 {draft.sampleFps} 帧/秒（已按真实时间重采样），
                   {draft.meta.delegate} 推理。
                   {draft.video
                     ? ` 示范视频 ${mimeLabel(draft.video.mime)}，${(draft.video.blob.size / 1024 / 1024).toFixed(1)}MB。`
                     : " 本次没有录到示范视频（浏览器不支持或已关闭），学生只能看骨架。"}
+                  {calibrating && " 正在自动校准骨架与画面对齐…"}
+                  {calibInfo && !calibrating && ` 已自动校准：偏移 ${calibInfo.offsetMs}ms，平均偏差 ${(calibInfo.error * 100).toFixed(1)}%。`}
                   {draft.clampCount > 0 &&
                     ` 有 ${draft.clampCount} 个坐标点超出范围已被截断。`}
                 </p>
