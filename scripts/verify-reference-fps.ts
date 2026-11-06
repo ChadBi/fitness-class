@@ -32,6 +32,10 @@ const CAM = arg("cam") ? path.resolve(arg("cam")) : "";
 /** 不给素材也可以跑训练段：Chrome 自带的假摄像头（彩色扇形，画面里没有人） */
 const TRAIN = !!CAM || arg("train") === "1";
 const MIN_FPS = 24;
+/** 线上验收时直接给身份（本地库与线上库不是同一份数据），完全不碰本地数据库 */
+const UID = arg("uid");
+const SID = arg("sid");
+const NAME = arg("name", "演示学生");
 
 const steps: { name: string; ok: boolean; note: string }[] = [];
 const check = (name: string, ok: boolean, note = "") => {
@@ -75,17 +79,28 @@ async function measure(page: Page) {
 async function main() {
   const secret = (process.env.AUTH_SECRET ?? fs.readFileSync(".env", "utf8").match(/^AUTH_SECRET="?([^"\r\n]+)/m)?.[1] ?? "").trim();
   if (secret.length < 16) throw new Error("需要 AUTH_SECRET");
-  const prisma = new PrismaClient();
-  const stu = await prisma.user.findFirst({
-    where: { loginName: "2023010001" },
-    select: { id: true, displayName: true, studentId: true },
-  });
-  const routine = arg("routine")
-    ? await prisma.aerobicRoutine.findUnique({ where: { id: arg("routine") }, select: { id: true, name: true, videoPath: true, sampleFps: true } })
-    : await prisma.aerobicRoutine.findFirst({ where: { status: "ACTIVE" }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, videoPath: true, sampleFps: true } });
-  await prisma.$disconnect();
+  // 传了 --uid/--sid 就完全脱离本地库（线上验收时本地库与线上库不是同一份数据）
+  const offline = !!(UID && SID);
+  const prisma = offline ? null : new PrismaClient();
+  const stu = offline
+    ? { id: UID, displayName: NAME, studentId: SID }
+    : await prisma!.user.findFirst({
+        where: { loginName: "2023010001" },
+        select: { id: true, displayName: true, studentId: true },
+      });
+  const routine = offline
+    ? {
+        id: arg("routine"),
+        name: arg("rname", "线上套路"),
+        videoPath: arg("hasvideo") === "1" ? "x" : null,
+        sampleFps: Number(arg("rfps", "10")),
+      }
+    : arg("routine")
+      ? await prisma!.aerobicRoutine.findUnique({ where: { id: arg("routine") }, select: { id: true, name: true, videoPath: true, sampleFps: true } })
+      : await prisma!.aerobicRoutine.findFirst({ where: { status: "ACTIVE" }, orderBy: { createdAt: "desc" }, select: { id: true, name: true, videoPath: true, sampleFps: true } });
+  await prisma?.$disconnect();
+  if (!routine?.id) throw new Error("没有指定或找到套路");
   if (!stu?.studentId) throw new Error("本地库没有演示学生 2023010001");
-  if (!routine) throw new Error("本地库没有 ACTIVE 套路");
   console.log(`套路：${routine.name}（${routine.sampleFps} 帧/秒，${routine.videoPath ? "有" : "无"}视频）`);
 
   const exe = ["C:/Program Files/Google/Chrome/Application/chrome.exe", "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"].find(fs.existsSync);
