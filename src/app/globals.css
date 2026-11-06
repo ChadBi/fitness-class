@@ -3,7 +3,7 @@
 @tailwind utilities;
 
 /* ── 品牌字体：得意黑 ──
-   只给数字用（大号成绩、指标）。文字用系统中文字体，保证可读与加载速度。 */
+   给数字与标题用。正文用系统中文字体，保证可读与加载速度。 */
 @font-face {
   font-family: "Smiley Sans";
   src: url("/fonts/smiley-sans.woff2") format("woff2");
@@ -14,50 +14,50 @@
 }
 
 /* ── 主题变量 ──
-   深色为默认；html.light 覆盖成浅色。组件里只用语义色名，不写具体颜色值。 */
+   深色为默认；html.light 覆盖成浅色。组件里只用语义色名，不写具体颜色值。
+   变量名与重构前保持一致，只调数值；新增的 --c-glow / --c-elev / --sh-* 供新样式使用。 */
 :root {
-  --c-canvas: 7 11 20;
-  --c-card: 14 21 36;
-  --c-well: 10 16 28;
-  --c-line: 28 39 57;
-  --c-line-strong: 42 56 80;
-  --c-ink: 233 238 248;
-  --c-body: 169 182 204;
-  --c-sub: 113 130 156;
+  --c-canvas: 6 9 18;
+  --c-card: 12 18 32;
+  --c-well: 9 14 26;
+  --c-elev: 17 25 43;
+  --c-line: 27 37 58;
+  --c-line-strong: 42 56 86;
+  --c-ink: 236 241 250;
+  --c-body: 172 185 207;
+  --c-sub: 120 136 162;
 
-  --c-brand: 76 141 255;
-  --c-brand-soft: 16 32 60;
-  --c-brand-line: 36 64 107;
-  --c-brand-dark: 37 99 235;
+  --c-brand: 96 155 255;
+  --c-brand-soft: 15 29 58;
+  --c-brand-line: 38 66 114;
+  --c-brand-dark: 47 107 245;
+  --c-glow: 76 141 255;
 
-  --c-track: 61 214 196;
-  --c-track-soft: 12 42 42;
-  --c-track-line: 27 74 72;
+  --c-track: 64 222 202;
+  --c-track-soft: 10 40 42;
+  --c-track-line: 26 76 74;
 
-  --c-rail: 5 8 15;
-  --c-rail-soft: 16 26 43;
-  --c-rail-line: 26 36 54;
-  --c-rail-text: 185 198 220;
-  --c-rail-dim: 108 124 149;
+  --c-rail: 8 12 23;
+  --c-rail-soft: 19 29 50;
+  --c-rail-line: 25 35 55;
+  --c-rail-text: 182 196 220;
+  --c-rail-dim: 106 122 148;
 
-  /* 登录封面。**跟随主题**，和侧边栏同一套逻辑：
-     深色下比 canvas 亮一档（读作浮起的面板），浅色下是纯白（读作封面纸）。
-     文字色不另立一套，直接复用 --c-ink / --c-body / --c-sub / --c-line，
-     这样「颜色统一」不是口号——封面里出现的每个色都能在别处找到同一个来源。 */
+  /* 登录封面：跟随主题，文字色复用 ink / body / sub / line */
   --c-cover: 10 16 30;
-  --c-cover-ink: 233 238 248;
-  --c-cover-text: 169 182 204;
-  --c-cover-dim: 113 130 156;
-  --c-cover-line: 28 39 57;
+  --c-cover-ink: 236 241 250;
+  --c-cover-text: 172 185 207;
+  --c-cover-dim: 120 136 162;
+  --c-cover-line: 27 37 58;
 
   --c-excellent: 52 211 153;
   --c-good: 96 165 250;
   --c-pass: 251 191 36;
   --c-fail: 248 113 113;
-  --c-excellent-soft: 12 43 34;
-  --c-good-soft: 14 35 64;
-  --c-pass-soft: 42 31 11;
-  --c-fail-soft: 46 21 23;
+  --c-excellent-soft: 11 40 33;
+  --c-good-soft: 13 33 62;
+  --c-pass-soft: 40 30 11;
+  --c-fail-soft: 44 20 24;
   --c-excellent-line: 28 83 67;
   --c-good-line: 31 68 112;
   --c-pass-line: 90 67 24;
@@ -71,43 +71,54 @@
   --c-s500: 84 99 122;
   --c-s600: 63 76 96;
   --c-s700: 44 55 72;
-  --c-s800: 27 36 50;
-  --c-s900: 14 21 36;
+  --c-s800: 25 34 50;
+  --c-s900: 13 20 35;
+
+  /* 阴影带底色色相（藏青），不用纯黑 */
+  --sh-card: inset 0 1px 0 rgb(255 255 255 / 0.04), 0 1px 2px rgb(2 5 14 / 0.4),
+    0 12px 32px -18px rgb(2 5 14 / 0.8);
+  --sh-lift: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 2px 6px rgb(2 5 14 / 0.4),
+    0 22px 48px -20px rgb(2 5 14 / 0.9), 0 0 0 1px rgb(var(--c-glow) / 0.12);
+  --sh-pop: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 30px 80px -20px rgb(1 3 10 / 0.85),
+    0 0 0 1px rgb(var(--c-line-strong) / 0.6);
+  --sh-glow: 0 0 0 1px rgb(var(--c-glow) / 0.35), 0 8px 28px -6px rgb(var(--c-glow) / 0.45);
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-spring: cubic-bezier(0.34, 1.4, 0.5, 1);
 }
 
 html.light {
-  --c-canvas: 247 249 252;
+  --c-canvas: 244 247 251;
   --c-card: 255 255 255;
-  --c-well: 241 245 250;
-  --c-line: 226 233 242;
-  --c-line-strong: 203 213 229;
-  --c-ink: 12 21 36;
-  --c-body: 58 71 89;
-  --c-sub: 100 116 139;
+  --c-well: 240 244 249;
+  --c-elev: 255 255 255;
+  --c-line: 226 232 241;
+  --c-line-strong: 205 214 228;
+  --c-ink: 10 19 36;
+  --c-body: 55 68 89;
+  --c-sub: 98 113 136;
 
   --c-brand: 37 99 235;
-  --c-brand-soft: 239 245 255;
-  --c-brand-line: 199 219 255;
+  --c-brand-soft: 238 244 255;
+  --c-brand-line: 198 216 252;
   --c-brand-dark: 29 78 216;
+  --c-glow: 37 99 235;
 
   --c-track: 13 148 136;
   --c-track-soft: 236 253 250;
   --c-track-line: 178 232 226;
 
   --c-rail: 255 255 255;
-  --c-rail-soft: 239 244 251;
-  --c-rail-line: 226 233 242;
-  --c-rail-text: 58 71 89;
-  --c-rail-dim: 122 135 152;
+  --c-rail-soft: 240 245 252;
+  --c-rail-line: 228 234 243;
+  --c-rail-text: 55 68 89;
+  --c-rail-dim: 112 126 147;
 
-  /* 登录封面：浅色主题下就是白纸，与右侧 canvas 底色靠一条发丝线分开。
-     dim 直接用和 --c-sub 同一个值——白底上 122 135 152 只有 3.5:1，
-     11px 的小字不达标；100 116 139 是 4.7:1。 */
   --c-cover: 255 255 255;
-  --c-cover-ink: 12 21 36;
-  --c-cover-text: 58 71 89;
-  --c-cover-dim: 100 116 139;
-  --c-cover-line: 226 233 242;
+  --c-cover-ink: 10 19 36;
+  --c-cover-text: 55 68 89;
+  --c-cover-dim: 98 113 136;
+  --c-cover-line: 226 232 241;
 
   --c-excellent: 4 120 87;
   --c-good: 29 78 216;
@@ -132,11 +143,18 @@ html.light {
   --c-s700: 51 65 85;
   --c-s800: 30 41 59;
   --c-s900: 15 23 42;
+
+  --sh-card: 0 1px 2px rgb(22 38 72 / 0.05), 0 10px 28px -16px rgb(22 38 72 / 0.18);
+  --sh-lift: 0 2px 6px rgb(22 38 72 / 0.06), 0 22px 44px -20px rgb(22 38 72 / 0.28),
+    0 0 0 1px rgb(var(--c-glow) / 0.16);
+  --sh-pop: 0 30px 80px -24px rgb(22 38 72 / 0.35), 0 0 0 1px rgb(var(--c-line-strong) / 0.8);
+  --sh-glow: 0 0 0 1px rgb(var(--c-glow) / 0.3), 0 8px 24px -8px rgb(var(--c-glow) / 0.4);
 }
 
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
     color-scheme: dark;
   }
@@ -145,25 +163,94 @@ html.light {
   }
   body {
     @apply bg-canvas text-body;
+    position: relative;
+    min-height: 100svh;
     font-size: 14px;
     line-height: 1.6;
+    font-feature-settings: "kern", "palt";
+  }
+  /* 环境光：顶部一团很淡的主色光晕 + 细噪点，打破纯平底色。
+     固定定位、不接收事件，打印时隐藏。 */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    background:
+      radial-gradient(1100px 520px at 78% -12%, rgb(var(--c-glow) / 0.10), transparent 70%),
+      radial-gradient(800px 420px at 8% 108%, rgb(var(--c-track) / 0.05), transparent 70%);
+  }
+  body::after {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    pointer-events: none;
+    opacity: 0.035;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+  }
+  html.light body::before {
+    background:
+      radial-gradient(1100px 520px at 78% -12%, rgb(var(--c-glow) / 0.07), transparent 70%),
+      radial-gradient(800px 420px at 8% 108%, rgb(var(--c-track) / 0.05), transparent 70%);
+  }
+  html.light body::after {
+    opacity: 0.025;
+    filter: invert(1);
+  }
+  /* 页面内容整体压在环境光之上 */
+  body > :not(script) {
+    position: relative;
+    z-index: 1;
+  }
+  h1,
+  h2,
+  h3,
+  p {
+    text-wrap: pretty;
   }
   .tabular {
     font-variant-numeric: tabular-nums;
   }
   ::selection {
-    @apply bg-brand/30 text-white;
+    background: rgb(var(--c-brand) / 0.32);
+    color: rgb(var(--c-ink));
   }
-  /* 深色底上默认滚动条太亮，压暗 */
+  :focus-visible {
+    outline: 2px solid rgb(var(--c-brand) / 0.7);
+    outline-offset: 2px;
+  }
   * {
-    scrollbar-color: #2a3850 transparent;
+    scrollbar-color: rgb(var(--c-line-strong)) transparent;
+    scrollbar-width: thin;
   }
 }
 
 @layer components {
   .card {
     @apply rounded-card border border-line bg-card;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.035);
+    box-shadow: var(--sh-card);
+  }
+  /* 可点击卡片：上浮 + 主色描边光晕 */
+  .card-interactive {
+    transition: transform 0.35s var(--ease-out), box-shadow 0.35s var(--ease-out),
+      border-color 0.35s var(--ease-out);
+  }
+  .card-interactive:hover {
+    transform: translateY(-2px);
+    border-color: rgb(var(--c-brand-line));
+    box-shadow: var(--sh-lift);
+  }
+  .card-interactive:active {
+    transform: translateY(0);
+  }
+
+  /* 毛玻璃表面：模糊 + 1px 内边高光，模拟边缘折射 */
+  .surface-glass {
+    background: rgb(var(--c-canvas) / 0.72);
+    -webkit-backdrop-filter: saturate(160%) blur(16px);
+    backdrop-filter: saturate(160%) blur(16px);
   }
 
   /* 数字：得意黑 + 等宽，像计时牌 */
@@ -171,63 +258,160 @@ html.light {
     font-family: "Smiley Sans", -apple-system, BlinkMacSystemFont, "PingFang SC",
       "Microsoft YaHei", sans-serif;
     font-variant-numeric: tabular-nums;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.005em;
   }
 
-  /* 标题：系统中文字体，靠字重与紧字距撑起精度感，不抢数字的风头 */
+  /* 标题：系统中文字体 + 紧字距 */
   .display {
     @apply font-bold text-ink;
-    letter-spacing: -0.01em;
+    letter-spacing: -0.015em;
+  }
+  /* 大标题：品牌字体，用在页面级主标题 */
+  .display-brand {
+    font-family: "Smiley Sans", -apple-system, BlinkMacSystemFont, "PingFang SC",
+      "Microsoft YaHei", sans-serif;
+    font-weight: 400;
+    letter-spacing: 0.01em;
+    color: rgb(var(--c-ink));
+  }
+
+  /* 小号区段标签：大写加字距 */
+  .eyebrow {
+    @apply text-[10.5px] font-semibold text-sub;
+    letter-spacing: 0.08em;
   }
 
   .btn {
-    @apply inline-flex items-center justify-center gap-1.5 rounded-btn px-3.5 py-2
-           text-[13px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+    @apply inline-flex select-none items-center justify-center gap-1.5 rounded-btn px-3.5 py-2
+           text-[13px] font-semibold disabled:cursor-not-allowed disabled:opacity-50;
+    transition: transform 0.2s var(--ease-spring), background-color 0.2s, border-color 0.2s,
+      color 0.2s, box-shadow 0.25s var(--ease-out);
+  }
+  .btn:active:not(:disabled) {
+    transform: scale(0.97);
   }
   .btn-primary {
-    @apply btn bg-brand-dark text-white hover:bg-brand;
+    @apply btn text-white;
+    background: linear-gradient(180deg, rgb(var(--c-brand)) -40%, rgb(var(--c-brand-dark)) 100%);
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.22), 0 1px 2px rgb(var(--c-brand-dark) / 0.4),
+      0 6px 16px -6px rgb(var(--c-brand-dark) / 0.6);
+  }
+  .btn-primary:hover:not(:disabled) {
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), 0 1px 2px rgb(var(--c-brand-dark) / 0.4),
+      0 10px 26px -6px rgb(var(--c-glow) / 0.65);
+    filter: brightness(1.06);
   }
   .btn-ghost {
     @apply btn border border-line bg-card text-body hover:border-line-strong hover:text-ink;
+    box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.03);
+  }
+  .btn-ghost:hover:not(:disabled) {
+    background: rgb(var(--c-elev));
   }
 
   .input {
     @apply w-full rounded-btn border border-line bg-well px-3 py-2 text-[14px] text-ink
-           placeholder:text-slate-400 focus:border-brand focus:outline-none
-           focus:ring-2 focus:ring-brand/20;
+           placeholder:text-slate-400 focus:outline-none;
+    transition: border-color 0.2s, box-shadow 0.25s var(--ease-out), background-color 0.2s;
+  }
+  .input:hover {
+    border-color: rgb(var(--c-line-strong));
+  }
+  .input:focus {
+    border-color: rgb(var(--c-brand));
+    background: rgb(var(--c-card));
+    box-shadow: 0 0 0 4px rgb(var(--c-brand) / 0.14);
   }
   .label {
     @apply mb-1.5 block text-[12.5px] font-semibold text-ink;
   }
 
   .tag {
-    @apply inline-flex shrink-0 items-center whitespace-nowrap rounded-[3px] border px-1.5 py-[1px]
+    @apply inline-flex shrink-0 items-center whitespace-nowrap rounded-[5px] border px-1.5 py-[1px]
            text-[11px] font-bold leading-[18px];
   }
 
   .th {
-    @apply whitespace-nowrap bg-well px-3 py-2 text-left text-[11px] font-bold
-           uppercase tracking-[0.04em] text-sub;
+    @apply whitespace-nowrap bg-well px-3 py-2.5 text-left text-[11px] font-semibold text-sub;
+    letter-spacing: 0.06em;
   }
   .td {
     @apply border-t border-line px-3 py-2 align-middle text-[13px] text-body;
+    transition: background-color 0.15s;
+  }
+  /* 表格行悬停高亮：只要 tbody 行里用了 .td 就自动生效 */
+  tbody tr:hover > .td {
+    background: rgb(var(--c-brand) / 0.045);
+  }
+
+  /* 提示条：成功 / 错误，统一形状 */
+  .notice {
+    @apply flex items-start gap-2 rounded-btn border px-3.5 py-2.5 text-[12.5px] font-medium;
+  }
+  .notice-ok {
+    @apply notice border-grade-line-excellent bg-grade-soft-excellent text-grade-excellent;
+  }
+  .notice-err {
+    @apply notice border-grade-line-fail bg-grade-soft-fail text-grade-fail;
+  }
+  .notice-info {
+    @apply notice border-brand-line bg-brand-soft text-brand;
+  }
+  .notice-warn {
+    @apply notice border-grade-line-pass bg-grade-soft-pass text-grade-pass;
+  }
+}
+
+/* ── 入场动效：只用 CSS，不增加客户端 JS ──
+   fill-mode 用 backwards：动画结束后不留 transform，
+   避免给 fixed / sticky 子元素意外创建包含块。 */
+@layer utilities {
+  .reveal {
+    animation: rise 0.6s var(--ease-out) backwards;
+  }
+  .reveal-stagger > * {
+    animation: rise 0.6s var(--ease-out) backwards;
+  }
+  .reveal-stagger > *:nth-child(2) { animation-delay: 50ms; }
+  .reveal-stagger > *:nth-child(3) { animation-delay: 100ms; }
+  .reveal-stagger > *:nth-child(4) { animation-delay: 150ms; }
+  .reveal-stagger > *:nth-child(5) { animation-delay: 200ms; }
+  .reveal-stagger > *:nth-child(6) { animation-delay: 250ms; }
+  .reveal-stagger > *:nth-child(7) { animation-delay: 300ms; }
+  .reveal-stagger > *:nth-child(n + 8) { animation-delay: 340ms; }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes spin-in {
+  from {
+    opacity: 0;
+    transform: rotate(-90deg) scale(0.6);
   }
 }
 
 /* ── 骨架屏占位块 ── */
 @layer components {
   .sk {
-    @apply rounded-[3px] bg-slate-800;
+    @apply rounded-[5px] bg-slate-800;
     background-image: linear-gradient(
       90deg,
       transparent 0%,
-      rgba(255, 255, 255, 0.06) 50%,
+      rgb(var(--c-brand) / 0.08) 50%,
       transparent 100%
     );
     background-size: 220px 100%;
     background-repeat: no-repeat;
     background-position: -220px 0;
     animation: sk-shimmer 1.5s ease-in-out infinite;
+  }
+  html.light .sk {
+    @apply bg-slate-100;
   }
 }
 
@@ -242,6 +426,13 @@ html.light {
     animation: none;
     background-image: none;
   }
+  .reveal,
+  .reveal-stagger > * {
+    animation: none;
+  }
+  .card-interactive:hover {
+    transform: none;
+  }
 }
 
 /* ── 打印：深色界面直接印会一片黑，强制转成浅底深字 ── */
@@ -251,10 +442,18 @@ html.light {
     print-color-adjust: exact;
     background: #fff;
   }
+  body::before,
+  body::after {
+    display: none;
+  }
+  .reveal,
+  .reveal-stagger > * {
+    animation: none !important;
+  }
   .card,
   .th {
     background: #fff !important;
-    box-shadow: none;
+    box-shadow: none !important;
     break-inside: avoid;
   }
   /* 深色主题的文字在纸上不可读，统一压成近黑；等级语义靠文字本身，不依赖颜色 */

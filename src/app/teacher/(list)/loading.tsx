@@ -21,7 +21,7 @@ export default function Loading() {
                 </div>
               ))}
             </div>
-            <div className="border-t border-line bg-canvas px-4 py-2">
+            <div className="border-t border-line bg-well/60 px-4 py-2">
               <Sk className="h-2 w-32" />
             </div>
           </div>

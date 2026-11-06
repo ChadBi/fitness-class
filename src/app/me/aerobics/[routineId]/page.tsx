@@ -69,7 +69,7 @@ export default async function AerobicsTrainingPage({
         subtitle={student.class.name}
         nav={studentNav}
       >
-        <div className="card px-4 py-4">
+        <div className="card border-grade-line-pass px-5 py-4">
           <div className="text-[13px] font-semibold text-grade-pass">该套路数据不完整</div>
           <p className="mt-1.5 text-[12.5px] text-body">
             模板缺少录制宽高比信息，无法还原角度计算。请让老师重新录制这套动作。
@@ -107,10 +107,10 @@ export default async function AerobicsTrainingPage({
       nav={studentNav}
     >
       <div className="mb-3 flex items-center gap-2 text-[12px] text-sub">
-        <Link href="/me/aerobics" className="hover:text-ink">
+        <Link href="/me/aerobics" className="transition-colors hover:text-brand">
           健美操训练
         </Link>
-        <span className="text-slate-400">/</span>
+        <span className="text-line-strong">/</span>
         <span className="font-semibold text-ink">{routine.name}</span>
       </div>
 

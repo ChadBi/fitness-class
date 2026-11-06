@@ -35,35 +35,45 @@ export function NewClassDialog({
 
       <dialog
         ref={ref}
-        className="m-auto w-[420px] max-w-[92vw] rounded-card border border-line bg-card p-0 text-body
-                   shadow-pop backdrop:bg-black/55 backdrop:backdrop-blur-[2px]
+        className="m-auto w-[420px] max-w-[92vw] overflow-hidden rounded-card border border-line-strong bg-elev p-0 text-body
+                   shadow-pop backdrop:bg-canvas/70 backdrop:backdrop-blur-sm
                    open:animate-none"
         onClick={(e) => {
           // 点遮罩关闭：dialog 自身的点击区域等于整个遮罩
           if (e.target === ref.current) ref.current?.close();
         }}
       >
-        <form action={action} className="p-5">
+        <form action={action} className="relative p-5">
+          {/* 顶部一道主色发丝光，和页面卡片的高光呼应 */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-brand/0 via-brand/60 to-brand/0"
+          />
           <div className="mb-4 flex items-start justify-between">
             <div>
-              <h2 className="text-[14px] font-bold text-ink">新建班级</h2>
-              <p className="mt-0.5 text-[11.5px] text-sub">创建后可在「名单与批次」里添加学生</p>
+              <h2 className="display text-[16px] leading-tight">新建班级</h2>
+              <p className="mt-1 text-[11.5px] text-sub">创建后可在「名单与批次」里添加学生</p>
             </div>
             <button
               type="button"
               onClick={() => ref.current?.close()}
               aria-label="关闭"
-              className="-mr-1 -mt-1 flex h-7 w-7 items-center justify-center rounded-btn text-sub hover:bg-well hover:text-ink"
+              className="-mr-1 -mt-1 flex h-7 w-7 items-center justify-center rounded-btn text-sub transition-colors hover:bg-well hover:text-ink"
             >
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
                 <path d="M6 6l12 12M18 6L6 18" />
               </svg>
             </button>
           </div>
 
           {error && (
-            <div className="mb-4 rounded-btn border border-grade-line-fail bg-grade-soft-fail px-3 py-2 text-[12px] font-semibold text-grade-fail">
-              {error}
+            <div role="alert" className="notice-err mb-4">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+                strokeLinecap="round" strokeLinejoin="round" className="mt-[2px] shrink-0" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7.5v5.5M12 16.5v.01" />
+              </svg>
+              <span>{error}</span>
             </div>
           )}
 
@@ -94,7 +104,7 @@ export function NewClassDialog({
             <p className="mt-1 text-[10.5px] text-sub">格式：起始年-结束年，例如 2026-2027</p>
           </div>
 
-          <div className="flex justify-end gap-2">
+          <div className="-mx-5 -mb-5 flex justify-end gap-2 border-t border-line bg-well/50 px-5 py-3.5">
             <button
               type="button"
               onClick={() => ref.current?.close()}

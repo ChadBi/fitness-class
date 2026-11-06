@@ -4,20 +4,21 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { gsap } from "gsap";
 import { Moon } from "@phosphor-icons/react/dist/csr/Moon";
 import { Sun } from "@phosphor-icons/react/dist/csr/Sun";
-import { LoginTrackLights, animateTrackLights } from "@/components/login-track-lights";
+import { LoginParticles } from "@/components/login-particles";
 
 const METRICS = [
-  { value: "7", label: "项国标评分" },
-  { value: "3", label: "类使用角色" },
-  { value: "1", label: "次录入出分" },
+  { value: 7, label: "项国标评分" },
+  { value: 3, label: "类使用角色" },
+  { value: 1, label: "次录入出分" },
 ];
+const TITLE = ["科学体测，", "看见每一次进步"];
 
 export function LoginExperience({ children }: { children: ReactNode }) {
   const root = useRef<HTMLElement>(null);
   const [light, setLight] = useState(true);
 
   useEffect(() => {
-    // Also handles client navigation into /login and storage-denied browsers.
+    // 客户端跳转进 /login、或浏览器禁用存储时，也要落到登录页默认的浅色
     let theme: string | null = null;
     try { theme = localStorage.getItem("theme"); } catch { /* use the login default */ }
     const next = theme !== "dark";
@@ -26,45 +27,72 @@ export function LoginExperience({ children }: { children: ReactNode }) {
     try { localStorage.setItem("theme", next ? "light" : "dark"); } catch { /* optional persistence */ }
     const el = root.current;
     if (!el) return;
+    if (!el.dataset.ambientPaused) el.dataset.ambientPaused = "false";
+
+    // 面板聚光边框跟随鼠标：只写 CSS 变量，不触发 React 渲染
+    const panel = el.querySelector<HTMLElement>(".login-panel");
+    const onPanelMove = (e: PointerEvent) => {
+      if (!panel) return;
+      const r = panel.getBoundingClientRect();
+      panel.style.setProperty("--mx", `${e.clientX - r.left}px`);
+      panel.style.setProperty("--my", `${e.clientY - r.top}px`);
+    };
+    panel?.addEventListener("pointermove", onPanelMove);
 
     const media = gsap.matchMedia();
     media.add("(prefers-reduced-motion: no-preference)", () => {
       const ctx = gsap.context(() => {
-        gsap.from("[data-login-enter]", {
-          y: 16, opacity: 0, duration: 0.65, stagger: 0.055, ease: "power2.out", clearProps: "all",
+        const tl = gsap.timeline({ defaults: { ease: "expo.out" } });
+        tl.from(".login-header", { y: -18, opacity: 0, duration: 0.9 }, 0.15)
+          .from(".login-eyebrow", { y: 14, opacity: 0, duration: 0.8 }, 0.45)
+          .from(".login-title-char", {
+            yPercent: 110, opacity: 0, rotate: 6, filter: "blur(10px)", duration: 1.1, stagger: 0.045,
+          }, 0.55)
+          .from(".login-lede > *", { y: 16, opacity: 0, duration: 0.9, stagger: 0.08 }, 1.0)
+          .from(".login-metric", { y: 20, opacity: 0, duration: 0.9, stagger: 0.09 }, 1.15)
+          .from(".login-panel", { y: 30, scale: 0.965, opacity: 0, duration: 1.3 }, 0.7)
+          .from(".login-panel [data-login-enter]", { y: 14, opacity: 0, duration: 0.8, stagger: 0.06 }, 0.95)
+          .from(".login-footer", { opacity: 0, duration: 1 }, 1.4);
+        tl.eventCallback("onComplete", () => {
+          gsap.set([".login-title-char", ".login-lede > *", ".login-metric", ".login-panel", ".login-panel [data-login-enter]"], { clearProps: "all" });
         });
-        const ambient = animateTrackLights(el);
-        const art = el.querySelector<HTMLElement>(".login-art-parallax");
-        const pause = () => {
-          const paused = document.hidden;
-          ambient.paused(paused);
-          el.dataset.ambientPaused = String(paused);
-          if (paused && art) gsap.to(art, { x: 0, y: 0, duration: 0.5, overwrite: "auto" });
-        };
-        const onMove = (event: PointerEvent) => {
-          if (document.hidden || event.pointerType !== "mouse" || !art) return;
-          const bounds = el.getBoundingClientRect();
-          gsap.to(art, {
-            x: ((event.clientX - bounds.left) / bounds.width - 0.5) * 12,
-            y: ((event.clientY - bounds.top) / bounds.height - 0.5) * 12,
-            duration: 1.2, ease: "power2.out", overwrite: "auto",
+
+        // 指标数字从 0 滚到目标值
+        el.querySelectorAll<HTMLElement>("[data-count]").forEach((node) => {
+          const target = Number(node.dataset.count);
+          const counter = { v: 0 };
+          gsap.to(counter, {
+            v: target, duration: 1.6, delay: 1.25, ease: "power3.out",
+            onUpdate: () => { node.textContent = String(Math.round(counter.v)); },
           });
-        };
-        const onLeave = () => { if (art) gsap.to(art, { x: 0, y: 0, duration: 1, overwrite: "auto" }); };
-        el.addEventListener("pointermove", onMove);
-        el.addEventListener("pointerleave", onLeave);
-        document.addEventListener("visibilitychange", pause);
-        pause();
-        return () => {
-          el.removeEventListener("pointermove", onMove);
-          el.removeEventListener("pointerleave", onLeave);
-          document.removeEventListener("visibilitychange", pause);
-          delete el.dataset.ambientPaused;
-        };
+        });
+
+        // 登录按钮磁吸
+        const submit = el.querySelector<HTMLElement>(".login-submit");
+        if (submit) {
+          const xTo = gsap.quickTo(submit, "x", { duration: 0.5, ease: "power3.out" });
+          const yTo = gsap.quickTo(submit, "y", { duration: 0.5, ease: "power3.out" });
+          const onMove = (e: PointerEvent) => {
+            if (e.pointerType !== "mouse") return;
+            const r = submit.getBoundingClientRect();
+            xTo(((e.clientX - r.left) / r.width - 0.5) * 8);
+            yTo(((e.clientY - r.top) / r.height - 0.5) * 6);
+          };
+          const onLeave = () => { xTo(0); yTo(0); };
+          submit.addEventListener("pointermove", onMove);
+          submit.addEventListener("pointerleave", onLeave);
+          return () => {
+            submit.removeEventListener("pointermove", onMove);
+            submit.removeEventListener("pointerleave", onLeave);
+          };
+        }
       }, el);
       return () => ctx.revert();
     });
-    return () => media.revert();
+    return () => {
+      media.revert();
+      panel?.removeEventListener("pointermove", onPanelMove);
+    };
   }, []);
 
   const selectTheme = (next: boolean) => {
@@ -75,39 +103,54 @@ export function LoginExperience({ children }: { children: ReactNode }) {
 
   return (
     <main className="login-page" ref={root}>
-      <header className="login-header" data-login-enter>
+      <LoginParticles />
+
+      <header className="login-header">
         <div className="login-brand" aria-label="体测管理，江南大学大学组">
           <span className="login-brand-mark num">体</span>
           <span className="login-brand-copy"><strong>体测管理</strong><span>江南大学 · 大学组</span></span>
         </div>
-        <div className="login-theme" role="group" aria-label="外观主题">
-          <button type="button" aria-label="切换到浅色" aria-pressed={light} onClick={() => selectTheme(true)}><Sun size={20} /></button>
-          <button type="button" aria-label="切换到深色" aria-pressed={!light} onClick={() => selectTheme(false)}><Moon size={20} /></button>
+        <div className="login-theme" role="group" aria-label="外观主题" data-light={light}>
+          <span className="login-theme-thumb" aria-hidden="true" />
+          <button type="button" aria-label="切换到浅色" aria-pressed={light} onClick={() => selectTheme(true)}><Sun size={17} weight="bold" /></button>
+          <button type="button" aria-label="切换到深色" aria-pressed={!light} onClick={() => selectTheme(false)}><Moon size={17} weight="bold" /></button>
         </div>
       </header>
 
       <div className="login-body">
         <section className="login-hero" aria-labelledby="login-title">
-          <div className="login-art" aria-hidden="true">
-            <div className="login-art-parallax">
-              <div className="login-track login-track-light" />
-              <div className="login-track login-track-dark" />
-              <LoginTrackLights />
-            </div>
-          </div>
+          {/* 粒子人形对齐到这个占位元素：布局由 CSS 决定，引擎只读它的位置 */}
+          <div className="login-stage" aria-hidden="true" />
           <div className="login-hero-copy">
-            <h1 id="login-title" data-login-enter><span>科学体测，</span><span>看见每一次进步</span></h1>
-            <p data-login-enter><span className="login-capabilities">成绩录入 · 国标评分 · 班级分析</span><span>让每一次努力，都有清晰的答案。</span></p>
+            <p className="login-eyebrow"><span className="login-eyebrow-dot" />国家学生体质健康标准 · 大学组</p>
+            <h1 id="login-title" className="login-title">
+              {TITLE.map((line) => (
+                <span key={line} className="login-title-line">
+                  {Array.from(line).map((ch, i) => <span key={i} className="login-title-char" style={{ "--i": i } as React.CSSProperties}>{ch}</span>)}
+                </span>
+              ))}
+            </h1>
+            <p className="login-lede">
+              <span className="login-capabilities">成绩录入 · 国标评分 · 班级分析</span>
+              <span>让每一次努力，都有清晰的答案。</span>
+            </p>
+            <dl className="login-metrics">
+              {METRICS.map((metric) => (
+                <div key={metric.label} className="login-metric">
+                  <dt>{metric.label}</dt>
+                  <dd className="num" data-count={metric.value}>{metric.value}</dd>
+                </div>
+              ))}
+            </dl>
           </div>
-          <dl className="login-metrics" data-login-enter>
-            {METRICS.map((metric) => <div key={metric.value}><dt>{metric.label}</dt><dd className="num">{metric.value}</dd></div>)}
-          </dl>
         </section>
-        <section className="login-form-region" aria-label="登录">{children}</section>
+        <section className="login-form-region" aria-label="登录">
+          <div className="login-panel">{children}</div>
+        </section>
       </div>
 
-      <footer className="login-footer" data-login-enter>
-        <span>体育部 · 2026</span><span>国家学生体质健康标准 · 2014 修订</span>
+      <footer className="login-footer">
+        <span>体育部 · 2026</span><span className="login-hint">点击空白处，粒子会重组</span><span>国家学生体质健康标准 · 2014 修订</span>
       </footer>
     </main>
   );

@@ -38,7 +38,7 @@ export function SessionReport({
   if (!result.scored) {
     return (
       <div className="space-y-3">
-        <div className="card px-4 py-4">
+        <div className="card border-grade-line-pass px-5 py-4">
           <div className="text-[13px] font-semibold text-grade-pass">本次不评分</div>
           <p className="mt-1.5 text-[13px] leading-relaxed text-body">{result.reason}</p>
           <ul className="mt-2.5 space-y-1 text-[12px] text-sub">
@@ -65,49 +65,59 @@ export function SessionReport({
   return (
     <div className="space-y-3">
       {/* 总分 */}
-      <div className="card flex flex-wrap items-end justify-between gap-3 px-4 py-4">
-        <div>
-          <div className="text-[10.5px] font-semibold tracking-[0.04em] text-sub">
-            试验性总分
+      <div className="card relative overflow-hidden">
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 bg-[radial-gradient(110%_90%_at_0%_0%,rgb(var(--c-glow)/0.15),transparent_55%)] print:hidden"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand/60 to-transparent print:hidden"
+        />
+        <div className="relative flex flex-wrap items-end justify-between gap-4 px-5 pb-5 pt-4">
+          <div>
+            <div className="eyebrow">
+              试验性总分
+            </div>
+            <div className={`num mt-2 text-[64px] leading-[0.85] tracking-[-0.02em] sm:text-[72px] ${tone}`}>
+              {result.totalScore.toFixed(1)}
+              <span className="ml-1.5 text-[14px] font-semibold tracking-normal text-sub">/ 100</span>
+            </div>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <span className="tag border-brand-line bg-brand-soft text-brand">{band}</span>
+              {result.confidence === "low" && (
+                <span className="tag border-grade-line-pass bg-grade-soft-pass text-grade-pass">
+                  有效帧偏低，结果仅供参考
+                </span>
+              )}
+            </div>
           </div>
-          <div className={`num mt-1 text-[44px] leading-none ${tone}`}>
-            {result.totalScore.toFixed(1)}
-            <span className="ml-1 text-[13px] font-semibold text-sub">/ 100</span>
-          </div>
-          <div className="mt-1.5 flex items-center gap-2">
-            <span className="tag border-line text-body">{band}</span>
-            {result.confidence === "low" && (
-              <span className="tag border-grade-pass/50 text-grade-pass">
-                有效帧偏低，结果仅供参考
-              </span>
-            )}
-          </div>
-        </div>
 
-        <dl className="grid grid-cols-2 gap-x-5 gap-y-1 text-[12px] sm:grid-cols-3">
-          <div>
-            <dt className="text-sub">有效帧</dt>
-            <dd className="num text-ink">{Math.round(result.validFrameRatio * 100)}%</dd>
-          </div>
-          <div>
-            <dt className="text-sub">动作覆盖</dt>
-            <dd className="num text-ink">{Math.round(result.coverage * 100)}%</dd>
-          </div>
-          <div>
-            <dt className="text-sub">用时比</dt>
-            <dd className="num text-ink">{result.durationRatio.toFixed(2)}×</dd>
-          </div>
-        </dl>
+          <dl className="grid w-full grid-cols-3 overflow-hidden rounded-btn border border-line bg-well/70 text-[12px] sm:w-auto sm:min-w-[300px]">
+            <div className="px-3 py-2.5">
+              <dt className="eyebrow">有效帧</dt>
+              <dd className="num mt-1 text-[20px] leading-none text-ink">{Math.round(result.validFrameRatio * 100)}%</dd>
+            </div>
+            <div className="border-l border-line px-3 py-2.5">
+              <dt className="eyebrow">动作覆盖</dt>
+              <dd className="num mt-1 text-[20px] leading-none text-ink">{Math.round(result.coverage * 100)}%</dd>
+            </div>
+            <div className="border-l border-line px-3 py-2.5">
+              <dt className="eyebrow">用时比</dt>
+              <dd className="num mt-1 text-[20px] leading-none text-ink">{result.durationRatio.toFixed(2)}×</dd>
+            </div>
+          </dl>
+        </div>
       </div>
 
-      <p className="rounded-btn border border-line bg-well px-3 py-2 text-[11.5px] leading-relaxed text-sub">
+      <p className="notice border-line bg-well/70 text-[11.5px] font-normal leading-relaxed text-sub">
         {EXPERIMENTAL_NOTICE}
       </p>
 
       {/* 五维 */}
       <div className="grid gap-3 lg:grid-cols-2">
-        <div className="card px-3 py-3">
-          <div className="text-[10.5px] font-semibold tracking-[0.04em] text-sub">
+        <div className="card px-4 py-4">
+          <div className="eyebrow">
             各维度得分
           </div>
           <RadarChart
@@ -124,20 +134,20 @@ export function SessionReport({
           />
         </div>
 
-        <div className="card px-3.5 py-3">
-          <div className="text-[10.5px] font-semibold tracking-[0.04em] text-sub">
+        <div className="card px-4 py-4">
+          <div className="eyebrow">
             维度明细
           </div>
-          <ul className="mt-2 space-y-2">
+          <ul className="mt-3 space-y-3">
             {DIMENSION_KEYS.map((k) => (
               <li key={k}>
                 <div className="flex items-baseline justify-between text-[12.5px]">
                   <span className="text-body">{DIMENSION_LABELS[k]}</span>
-                  <span className="num font-bold text-ink">{result.dimensions[k].toFixed(1)}</span>
+                  <span className="num text-[17px] leading-none text-ink">{result.dimensions[k].toFixed(1)}</span>
                 </div>
-                <div className="mt-1 h-1 overflow-hidden rounded-full bg-well">
+                <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-well ring-1 ring-inset ring-line/60">
                   <div
-                    className="h-full rounded-full bg-brand"
+                    className="h-full rounded-full bg-gradient-to-r from-brand-dark to-brand shadow-[0_0_10px_rgb(var(--c-glow)/0.55)]"
                     style={{ width: `${Math.max(0, Math.min(100, result.dimensions[k]))}%` }}
                   />
                 </div>
@@ -151,13 +161,13 @@ export function SessionReport({
       </div>
 
       {/* 反馈 */}
-      <div className="card px-4 py-3.5">
-        <div className="text-[10.5px] font-semibold tracking-[0.04em] text-sub">主要问题与建议</div>
-        <ul className="mt-2 space-y-1.5">
+      <div className="card px-4 py-4">
+        <div className="eyebrow">主要问题与建议</div>
+        <ul className="mt-2.5 space-y-2">
           {result.feedback.map((f) => (
-            <li key={f.code} className="flex gap-2 text-[12.5px] leading-relaxed">
+            <li key={f.code} className="flex gap-2.5 text-[12.5px] leading-relaxed">
               <span
-                className={`mt-[3px] h-1.5 w-1.5 shrink-0 rounded-full ${
+                className={`mt-[7px] h-1.5 w-1.5 shrink-0 rounded-full ${
                   f.level === "bad"
                     ? "bg-grade-fail"
                     : f.level === "warn"
@@ -182,10 +192,11 @@ export function SessionReport({
       {/* 分段 */}
       {result.segments.length > 0 && (
         <div className="card overflow-hidden">
-          <div className="px-4 py-3 text-[10.5px] font-semibold tracking-[0.04em] text-sub">
+          <div className="eyebrow border-b border-line px-4 py-3">
             逐段得分
           </div>
-          <table className="w-full">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[440px]">
             <thead>
               <tr>
                 <th className="th">段落</th>
@@ -202,7 +213,7 @@ export function SessionReport({
                     {formatClock(s.startMs)}–{formatClock(s.endMs)}
                   </td>
                   <td
-                    className={`td num font-bold ${
+                    className={`td num text-[15px] ${
                       s.score >= 80
                         ? "text-grade-excellent"
                         : s.score >= 60
@@ -221,16 +232,18 @@ export function SessionReport({
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
       {/* 关节明细 */}
       {result.jointDeviations.length > 0 && (
         <div className="card overflow-hidden">
-          <div className="px-4 py-3 text-[10.5px] font-semibold tracking-[0.04em] text-sub">
+          <div className="eyebrow border-b border-line px-4 py-3">
             关节偏差明细（学生 − 标准）
           </div>
-          <table className="w-full">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[420px]">
             <thead>
               <tr>
                 <th className="th">关节</th>
@@ -252,13 +265,14 @@ export function SessionReport({
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
       {/* 历史趋势 */}
       {history.length >= 2 && (
-        <div className="card px-3 py-3">
-          <div className="px-1 text-[10.5px] font-semibold tracking-[0.04em] text-sub">
+        <div className="card px-3 pb-2 pt-4 sm:px-4">
+          <div className="eyebrow px-1">
             历史训练趋势
           </div>
           <LineChart points={history} color="rgb(var(--c-brand))" />
@@ -271,7 +285,10 @@ export function SessionReport({
           <span className="text-[12px] text-sub">正在保存训练记录…</span>
         )}
         {saveState === "saved" && (
-          <span className="text-[12px] text-grade-excellent">训练记录已保存</span>
+          <span className="inline-flex items-center gap-1.5 text-[12px] text-grade-excellent">
+            <span aria-hidden="true" className="h-1.5 w-1.5 rounded-full bg-grade-excellent shadow-[0_0_6px_currentColor]" />
+            训练记录已保存
+          </span>
         )}
         {saveState === "failed" && (
           <>

@@ -1,4 +1,5 @@
 import React from "react";
+import { C, ChartStyle, GlowFilter, NUM_FONT, useChartId } from "./theme";
 
 /**
  * 失分条形图（纯 SVG，服务端渲染，无依赖）
@@ -36,6 +37,7 @@ function gradeColor(score: number): string {
 }
 
 export function LossBarChart({ rows }: { rows: LossRow[] }) {
+  const uid = useChartId("lb");
   if (rows.length === 0) return null;
 
   const H = PAD.t + PAD.b + rows.length * ROW_H;
@@ -43,63 +45,74 @@ export function LossBarChart({ rows }: { rows: LossRow[] }) {
   const max = Math.max(...rows.map((r) => r.loss), 0.1);
 
   return (
-    <svg
-      viewBox={`0 0 ${W} ${H}`}
-      className="h-auto w-full"
-      role="img"
-      aria-label="各项失分排行"
-    >
-      {rows.map((r, i) => {
-        const y = PAD.t + i * ROW_H;
-        const cy = y + ROW_H / 2;
-        // 最小 2px：0 失分也留一条痕迹，和「没有这项」区分开
-        const w = Math.max(2, (r.loss / max) * BAR_MAX);
-        const shown = r.loss < 0.05 ? "0" : `−${r.loss.toFixed(1)}`;
+    <>
+      <ChartStyle />
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="cx-root h-auto w-full"
+        role="img"
+        aria-label="各项失分排行"
+      >
+        <defs>
+          <GlowFilter id={`${uid}-glow`} w={W} h={H} blur={2.6} strength={0.45} />
+        </defs>
+        {rows.map((r, i) => {
+          const y = PAD.t + i * ROW_H;
+          const cy = y + ROW_H / 2;
+          // 最小 2px：0 失分也留一条痕迹，和「没有这项」区分开
+          const w = Math.max(2, (r.loss / max) * BAR_MAX);
+          const shown = r.loss < 0.05 ? "0" : `−${r.loss.toFixed(1)}`;
 
-        return (
-          <g key={r.label}>
-            <text
-              x={PAD.l - 10}
-              y={cy + 4}
-              textAnchor="end"
-              fontSize={11}
-              fontWeight={600}
-              fill="rgb(var(--c-body))"
-            >
-              {r.label}
-            </text>
+          return (
+            <g key={r.label}>
+              <text
+                x={PAD.l - 10}
+                y={cy + 4}
+                textAnchor="end"
+                fontSize={11}
+                fontWeight={i === 0 ? 700 : 600}
+                fill={i === 0 ? C.ink : C.body}
+              >
+                {r.label}
+              </text>
 
-            <rect
-              x={PAD.l}
-              y={cy - BAR_H / 2}
-              width={BAR_MAX}
-              height={BAR_H}
-              rx={3}
-              fill="rgb(var(--c-well))"
-            />
-            <rect
-              x={PAD.l}
-              y={cy - BAR_H / 2}
-              width={w}
-              height={BAR_H}
-              rx={3}
-              fill={gradeColor(r.score)}
-              fillOpacity={0.9}
-            />
+              <rect
+                x={PAD.l}
+                y={cy - BAR_H / 2}
+                width={BAR_MAX}
+                height={BAR_H}
+                rx={BAR_H / 2}
+                fill={C.well}
+                stroke={C.line}
+                strokeOpacity={0.6}
+              />
+              <rect
+                x={PAD.l}
+                y={cy - BAR_H / 2}
+                width={w}
+                height={BAR_H}
+                rx={Math.min(BAR_H / 2, w / 2)}
+                fill={gradeColor(r.score)}
+                fillOpacity={i === 0 ? 0.95 : 0.8}
+                filter={i === 0 ? `url(#${uid}-glow)` : undefined}
+                className="cx-grow-x"
+                style={{ animationDelay: `${i * 70}ms` }}
+              />
 
-            <text
-              x={W - PAD.r + 8}
-              y={cy + 4}
-              fontSize={11}
-              fontWeight={700}
-              fill="rgb(var(--c-ink))"
-              style={{ fontVariantNumeric: "tabular-nums" }}
-            >
-              {shown}
-            </text>
-          </g>
-        );
-      })}
-    </svg>
+              <text
+                x={W - PAD.r + 8}
+                y={cy + 4.5}
+                fontSize={14}
+                fill={C.ink}
+                fontFamily={NUM_FONT}
+                style={{ fontVariantNumeric: "tabular-nums" }}
+              >
+                {shown}
+              </text>
+            </g>
+          );
+        })}
+      </svg>
+    </>
   );
 }

@@ -20,8 +20,8 @@ export interface LiveFeedbackProps {
 export function LiveFeedback({ hints, active, detected }: LiveFeedbackProps) {
   if (!active) {
     return (
-      <div className="card px-3.5 py-3">
-        <div className="text-[10.5px] font-semibold tracking-[0.04em] text-sub">实时提示</div>
+      <div className="card surface-glass px-3.5 py-3 shadow-pop">
+        <div className="eyebrow">实时提示</div>
         <p className="mt-1.5 text-[12.5px] text-sub">开始训练后这里会显示逐帧的偏差提示。</p>
       </div>
     );
@@ -29,8 +29,8 @@ export function LiveFeedback({ hints, active, detected }: LiveFeedbackProps) {
 
   if (!detected) {
     return (
-      <div className="card px-3.5 py-3">
-        <div className="text-[10.5px] font-semibold tracking-[0.04em] text-sub">实时提示</div>
+      <div className="card surface-glass px-3.5 py-3 shadow-pop">
+        <div className="eyebrow">实时提示</div>
         <p className="mt-1.5 text-[12.5px] text-grade-pass">
           没有检测到人体。请后退到 2.5–3 米，让全身进入画面。
         </p>
@@ -39,8 +39,8 @@ export function LiveFeedback({ hints, active, detected }: LiveFeedbackProps) {
   }
 
   return (
-    <div className="card px-3.5 py-3">
-      <div className="text-[10.5px] font-semibold tracking-[0.04em] text-sub">实时提示</div>
+    <div className="card surface-glass px-3.5 py-3 shadow-pop">
+      <div className="eyebrow">实时提示</div>
       {hints.length === 0 ? (
         <p className="mt-1.5 text-[12.5px] text-grade-excellent">
           当前姿态与标准基本一致，保持住。

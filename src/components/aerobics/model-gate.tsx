@@ -60,19 +60,19 @@ export function ModelGate({ progress, error, onRetry, delegateNote }: ModelGateP
         {progress?.message ?? "正在准备姿态识别…"}
       </div>
 
-      <ol className="flex items-center gap-1.5">
+      <ol className="flex flex-wrap items-center justify-center gap-1.5">
         {STEPS.map((s, i) => {
           const done = current > i;
           const active = current === i;
           return (
             <li key={s.key} className="flex items-center gap-1.5">
               <span
-                className={`rounded-[3px] px-2 py-1 text-[11px] font-bold ${
+                className={`rounded-full border px-2.5 py-1 text-[11px] font-bold transition-colors duration-300 ${
                   done
-                    ? "bg-brand-soft text-brand"
+                    ? "border-brand-line bg-brand-soft text-brand"
                     : active
-                      ? "bg-brand-dark text-white"
-                      : "bg-well text-sub"
+                      ? "border-transparent bg-brand-dark text-white shadow-glow"
+                      : "border-line bg-well text-sub"
                 }`}
               >
                 {s.label}
@@ -83,9 +83,9 @@ export function ModelGate({ progress, error, onRetry, delegateNote }: ModelGateP
         })}
       </ol>
 
-      <div className="h-1 w-56 overflow-hidden rounded-full bg-well">
+      <div className="h-1.5 w-56 rounded-full bg-well ring-1 ring-inset ring-line">
         <div
-          className="h-full rounded-full bg-brand transition-all duration-500"
+          className="h-full rounded-full bg-gradient-to-r from-brand-dark to-brand shadow-[0_0_10px_rgb(var(--c-glow)/0.6)] transition-all duration-500"
           style={{ width: `${Math.max(6, ((current + 1) / STEPS.length) * 100)}%` }}
         />
       </div>

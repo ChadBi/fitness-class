@@ -8,6 +8,7 @@ import { GRADE_LABEL } from "@/lib/standard";
 import { radarFromResults } from "@/lib/insight";
 import { createClass, deleteClass, renameClass } from "./actions";
 import { NewClassDialog } from "@/components/new-class-dialog";
+import { Notice } from "../_components/notice";
 import type { Grade } from "@prisma/client";
 
 
@@ -63,7 +64,15 @@ export default async function TeacherHome({
   // 按批次归并统计
   const statsByBatch = new Map<
     string,
-    { tested: number; pass: number; excellent: number; sum: number; results: typeof allResults }
+    {
+      tested: number;
+      pass: number;
+      excellent: number;
+      sum: number;
+      /** 四档等级人数，给班级卡片的分布细条用 */
+      dist: { 优秀: number; 良好: number; 及格: number; 不及格: number };
+      results: typeof allResults;
+    }
   >();
   for (const r of allResults) {
     if (!r.grade || r.grade === "免测" || r.totalScore == null) continue;
@@ -72,12 +81,14 @@ export default async function TeacherHome({
       pass: 0,
       excellent: 0,
       sum: 0,
+      dist: { 优秀: 0, 良好: 0, 及格: 0, 不及格: 0 },
       results: [] as typeof allResults,
     };
     s.tested++;
     s.sum += r.totalScore;
     if (r.grade !== "不及格") s.pass++;
     if (r.grade === "优秀") s.excellent++;
+    if (r.grade in s.dist) s.dist[r.grade as keyof typeof s.dist]++;
     s.results.push(r);
     statsByBatch.set(r.batchId, s);
   }
@@ -132,6 +143,7 @@ export default async function TeacherHome({
       weakest,
       strongest,
       grade,
+      dist: st?.dist ?? null,
     };
   });
 
@@ -191,24 +203,17 @@ export default async function TeacherHome({
 
       {/* 操作结果提示 */}
       {notice && (
-        <div
-          className={`mb-4 rounded-btn border px-3 py-2 text-[12.5px] font-semibold ${
-            notice.ok
-              ? "border-grade-line-excellent bg-grade-soft-excellent text-grade-excellent"
-              : "border-grade-line-fail bg-grade-soft-fail text-grade-fail"
-          }`}
-        >
+        <Notice ok={notice.ok} className="mb-4">
           {notice.text}
-        </div>
+        </Notice>
       )}
-
 
       {/* 多班对比：只在带 2 个班以上时出现 */}
       {cards.length > 1 && (
         <div className="card mb-4 px-4 py-3.5">
-          <div className="mb-2.5 flex items-baseline justify-between">
-            <h2 className="text-[13px] font-bold text-ink">多班对比</h2>
-            <span className="text-[10.5px] text-sub">按均分排序，最长条为最高分</span>
+          <div className="mb-3 flex items-baseline justify-between gap-3">
+            <h2 className="display text-[13.5px]">多班对比</h2>
+            <span className="eyebrow">按均分排序 · 最长条为最高分</span>
           </div>
           <div className="space-y-2">
             {[...cards]
@@ -222,9 +227,13 @@ export default async function TeacherHome({
                     <span className="w-[150px] shrink-0 truncate text-[11.5px] text-body">
                       {c.name}
                     </span>
-                    <div className="h-2 flex-1 overflow-hidden rounded-full bg-well">
+                    <div className="h-2 flex-1 overflow-hidden rounded-full border border-line/60 bg-well">
                       <div
-                        className={`h-full rounded-full ${isTop ? "bg-brand" : "bg-brand/45"}`}
+                        className={`h-full rounded-full ${
+                          isTop
+                            ? "bg-gradient-to-r from-brand-dark to-brand"
+                            : "bg-brand/40"
+                        }`}
                         style={{ width: `${w}%` }}
                       />
                     </div>
@@ -244,9 +253,9 @@ export default async function TeacherHome({
       {/* 班级对比表：不点进班级也能横向比 */}
       {cards.length > 1 && (
         <div className="card mb-4 overflow-hidden">
-          <div className="flex items-baseline justify-between px-4 pb-2 pt-3.5">
-            <h2 className="text-[13px] font-bold text-ink">班级对比</h2>
-            <span className="text-[10.5px] text-sub">取各班最新批次，点击班级名可进入</span>
+          <div className="flex items-baseline justify-between gap-3 px-4 pb-2.5 pt-3.5">
+            <h2 className="display text-[13.5px]">班级对比</h2>
+            <span className="eyebrow">取各班最新批次 · 点击班级名可进入</span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[720px]">
@@ -264,7 +273,7 @@ export default async function TeacherHome({
               </thead>
               <tbody>
                 {cards.map((c) => (
-                  <tr key={c.id} className="hover:bg-well/40">
+                  <tr key={c.id} className="even:bg-well/40">
                     <td className="td">
                       <Link href={`/teacher/${c.id}`} className="font-semibold text-ink hover:text-brand">
                         {c.name}
@@ -323,28 +332,36 @@ export default async function TeacherHome({
       {cards.length === 0 ? (
         <Empty title="还没有班级" desc="管理员创建教师账号后，教师可在这里新建班级。" />
       ) : (
-        <div className="grid gap-3 md:grid-cols-2">
+        <div className="reveal-stagger grid gap-3 md:grid-cols-2">
           {cards.map((c) => (
             <Link
               key={c.id}
               href={`/teacher/${c.id}`}
-              className="card block overflow-hidden transition-colors hover:border-brand-line"
+              className="card card-interactive group block overflow-hidden"
             >
-              <div className="border-b border-line px-4 py-3.5">
+              <div className="relative border-b border-line px-4 py-3.5">
+                {/* 顶部发丝高光：hover 时主色亮起 */}
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-brand/0 via-brand/50 to-brand/0 opacity-0 transition-opacity duration-300 group-hover:opacity-100"
+                />
                 <div className="flex items-start justify-between gap-2">
-                  <div>
+                  <div className="min-w-0">
                     <form action={renameClass} className="flex items-center gap-1.5">
                       <input type="hidden" name="id" value={c.id} />
                       <input
                         name="name"
                         defaultValue={c.name}
-                        className="display w-full rounded-[4px] border border-transparent bg-transparent px-1 py-0.5 text-[16px] leading-tight text-ink hover:border-line focus:border-brand focus:bg-well focus:outline-none"
+                        className="display w-full rounded-btn border border-transparent bg-transparent px-1.5 py-0.5 text-[16px] leading-tight text-ink transition-colors hover:border-line focus:border-brand focus:bg-well focus:outline-none"
                       />
-                      <button type="submit" className="shrink-0 text-[10.5px] font-semibold text-brand">
+                      <button
+                        type="submit"
+                        className="shrink-0 rounded-btn px-1.5 py-0.5 text-[10.5px] font-semibold text-brand transition-colors hover:bg-brand-soft"
+                      >
                         改名
                       </button>
                     </form>
-                    <p className="mt-0.5 text-[11px] text-sub">
+                    <p className="mt-1 px-1.5 text-[11px] text-sub">
                       {c.gradeLabel} · {c.schoolYear} 学年 · {c.studentCount} 人
                     </p>
                   </div>
@@ -353,28 +370,40 @@ export default async function TeacherHome({
               </div>
 
               <div className="grid grid-cols-3 divide-x divide-line">
-                <div className="px-3 py-3">
-                  <div className="text-[10.5px] text-sub">已测</div>
-                  <div className="num mt-1 text-[17px] leading-none text-ink">
+                <div className="px-4 py-3">
+                  <div className="eyebrow">已测</div>
+                  <div className="num mt-1.5 text-[20px] leading-none text-ink">
                     {c.tested}
-                    <span className="text-[10.5px] font-normal text-sub">/{c.studentCount}</span>
+                    <span className="ml-0.5 text-[11px] text-sub">/{c.studentCount}</span>
                   </div>
                 </div>
-                <div className="px-3 py-3">
-                  <div className="text-[10.5px] text-sub">均分</div>
-                  <div className="num mt-1 text-[17px] leading-none text-ink">
+                <div className="px-4 py-3">
+                  <div className="eyebrow">均分</div>
+                  <div className="num mt-1.5 text-[20px] leading-none text-ink">
                     {c.avg != null ? c.avg.toFixed(1) : "—"}
                   </div>
                 </div>
-                <div className="px-3 py-3">
-                  <div className="text-[10.5px] text-sub">达标率</div>
-                  <div className="num mt-1 text-[17px] leading-none text-ink">
+                <div className="px-4 py-3">
+                  <div className="eyebrow">达标率</div>
+                  <div
+                    className={`num mt-1.5 text-[20px] leading-none ${
+                      c.passRate == null
+                        ? "text-ink"
+                        : c.passRate >= 0.9
+                        ? "text-grade-excellent"
+                        : c.passRate >= 0.6
+                        ? "text-ink"
+                        : "text-grade-fail"
+                    }`}
+                  >
                     {c.passRate != null ? `${(c.passRate * 100).toFixed(0)}%` : "—"}
                   </div>
                 </div>
               </div>
 
-              <div className="border-t border-line bg-canvas px-4 py-2">
+              {c.dist && c.tested > 0 && <GradeStrip dist={c.dist} total={c.tested} />}
+
+              <div className="border-t border-line bg-well/60 px-4 py-2">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[10.5px] text-sub">
                     {c.batchName ? `最新批次：${c.batchName}` : "尚无测试批次"}
@@ -395,5 +424,51 @@ export default async function TeacherHome({
       )}
 
     </AppShell>
+  );
+}
+
+const STRIP_SEGMENTS = [
+  { key: "优秀", bar: "bg-grade-excellent", dot: "bg-grade-excellent" },
+  { key: "良好", bar: "bg-grade-good", dot: "bg-grade-good" },
+  { key: "及格", bar: "bg-grade-pass", dot: "bg-grade-pass" },
+  { key: "不及格", bar: "bg-grade-fail", dot: "bg-grade-fail" },
+] as const;
+
+/** 班级卡片里的等级分布细条：四段比例 + 人数图例。数据来自已查询的最新批次结果，不额外查库。 */
+function GradeStrip({
+  dist,
+  total,
+}: {
+  dist: { 优秀: number; 良好: number; 及格: number; 不及格: number };
+  total: number;
+}) {
+  const label = STRIP_SEGMENTS.map((s) => `${s.key} ${dist[s.key]} 人`).join("，");
+  return (
+    <div className="border-t border-line px-4 py-2.5">
+      <div
+        role="img"
+        aria-label={`等级分布：${label}`}
+        className="flex h-1.5 gap-[2px] overflow-hidden rounded-full bg-well"
+      >
+        {STRIP_SEGMENTS.map((s) =>
+          dist[s.key] > 0 ? (
+            <span
+              key={s.key}
+              className={`h-full ${s.bar}`}
+              style={{ width: `${(dist[s.key] / total) * 100}%` }}
+            />
+          ) : null,
+        )}
+      </div>
+      <div className="mt-1.5 flex flex-wrap gap-x-3 gap-y-0.5 text-[10.5px] text-sub" aria-hidden="true">
+        {STRIP_SEGMENTS.map((s) => (
+          <span key={s.key} className="inline-flex items-center gap-1">
+            <span className={`h-1.5 w-1.5 rounded-full ${s.dot}`} />
+            {s.key}
+            <span className="num text-[11.5px] text-body">{dist[s.key]}</span>
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }

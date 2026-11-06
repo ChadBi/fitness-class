@@ -101,10 +101,10 @@ export default async function MyAdvice() {
       nav={studentNav}
     >
       <div className="mb-4 flex items-center gap-2 text-[12px] text-sub print:hidden">
-        <Link href="/me" className="hover:text-ink">
+        <Link href="/me" className="transition-colors hover:text-brand">
           我的成绩
         </Link>
-        <span className="text-slate-400">/</span>
+        <span className="text-line-strong">/</span>
         <span className="font-semibold text-ink">我的建议</span>
       </div>
 

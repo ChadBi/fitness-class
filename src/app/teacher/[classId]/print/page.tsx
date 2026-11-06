@@ -79,10 +79,11 @@ export default async function PrintRosterPage({
             <Link
               key={b.id}
               href={`/teacher/${classId}/print?batch=${b.id}`}
-              className={`rounded-[4px] border px-2 py-0.5 text-[11.5px] font-semibold ${
+              aria-current={b.id === batchId ? "page" : undefined}
+              className={`rounded-full border px-2.5 py-0.5 text-[11.5px] font-semibold transition-colors ${
                 b.id === batchId
-                  ? "border-brand bg-brand-soft text-brand"
-                  : "border-line text-sub hover:text-ink"
+                  ? "border-brand-line bg-brand-soft text-brand"
+                  : "border-line bg-card text-sub hover:border-line-strong hover:text-ink"
               }`}
             >
               {b.name}

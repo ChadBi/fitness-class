@@ -52,14 +52,20 @@ export function AdviceCard({
     <div className="space-y-3">
       {/* 来源提示 */}
       <div
-        className={`flex flex-wrap items-center justify-between gap-2 rounded-card border px-4 py-2.5 ${
-          isAI ? "border-brand-line bg-brand-soft" : "border-line bg-canvas"
+        className={`relative flex flex-wrap items-center justify-between gap-2 overflow-hidden rounded-card border px-4 py-2.5 ${
+          isAI ? "border-brand-line bg-brand-soft" : "border-line bg-well"
         }`}
       >
-        <div className="flex items-center gap-2 text-[11.5px]">
+        {isAI && (
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 left-0 w-1/2 bg-[radial-gradient(80%_120%_at_0%_50%,rgb(var(--c-glow)/0.14),transparent_70%)] print:hidden"
+          />
+        )}
+        <div className="relative flex min-w-0 items-center gap-2 text-[11.5px]">
           <span
             className={`tag ${
-              isAI ? "border-brand-line bg-card text-brand-dark" : "border-line bg-card text-sub"
+              isAI ? "border-brand-line bg-card text-brand" : "border-line bg-card text-sub"
             }`}
           >
             {isAI ? "AI 生成" : "内置模板"}
@@ -71,89 +77,104 @@ export function AdviceCard({
             {fromCache && " · 已缓存"}
           </span>
         </div>
-        <div className="flex items-center gap-2 print:hidden">
+        <div className="relative flex items-center gap-2 print:hidden">
           {regenerate}
           <PrintButton label="打印" />
         </div>
       </div>
 
       {fallbackReason && (
-        <div className="rounded-btn border border-grade-line-pass bg-grade-soft-pass px-3 py-2 text-[11.5px] text-grade-pass">
+        <div className="notice border-grade-line-pass bg-grade-soft-pass text-[11.5px] text-grade-pass">
           {fallbackReason}
         </div>
       )}
 
-      {/* 总评 */}
-      <div className="card p-4">
-        <p className="text-[13px] leading-relaxed text-body">{advice.summary}</p>
+      {/* 总评：整份建议的导语，字号略大、左侧主色细条 */}
+      <div className="card relative overflow-hidden py-4 pl-5 pr-4">
+        <span
+          aria-hidden="true"
+          className="absolute inset-y-3 left-0 w-[3px] rounded-r-full bg-gradient-to-b from-brand to-brand/20"
+        />
+        <p className="text-[13.5px] leading-[1.75] text-body">{advice.summary}</p>
       </div>
 
       {/* 薄弱项诊断 */}
       {advice.weaknesses.length > 0 && (
         <div className="card overflow-hidden">
-          <div className="border-b border-line px-4 py-2.5">
-            <h3 className="text-[12.5px] font-bold text-ink">问题诊断</h3>
+          <div className="border-b border-line bg-well/60 px-4 py-2.5">
+            <h3 className="display text-[13px]">问题诊断</h3>
           </div>
           <div className="divide-y divide-line">
             {advice.weaknesses.map((w, i) => (
-              <div key={`${w.item}-${i}`} className="px-4 py-3">
-                <div className="mb-1 flex items-center gap-2">
-                  <span className="tag border-grade-line-pass bg-grade-soft-pass text-grade-pass">{w.name}</span>
+              <div key={`${w.item}-${i}`} className="flex gap-3 px-4 py-3.5">
+                <span className="num mt-[1px] w-5 shrink-0 text-[18px] leading-none text-sub/70">
+                  {String(i + 1).padStart(2, "0")}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="mb-1.5 flex items-center gap-2">
+                    <span className="tag border-grade-line-pass bg-grade-soft-pass text-grade-pass">{w.name}</span>
+                  </div>
+                  <p className="text-[12.5px] leading-relaxed text-body">{w.diagnosis}</p>
+                  {w.goal && (
+                    <p className="mt-1.5 text-[12px] leading-relaxed text-sub">
+                      <b className="text-ink">目标：</b>
+                      {w.goal}
+                    </p>
+                  )}
                 </div>
-                <p className="text-[12.5px] leading-relaxed text-body">{w.diagnosis}</p>
-                {w.goal && (
-                  <p className="mt-1.5 text-[12px] leading-relaxed text-sub">
-                    <b className="text-ink">目标：</b>
-                    {w.goal}
-                  </p>
-                )}
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {/* 训练计划 */}
+      {/* 训练计划：左侧时间轴，一周一节 */}
       <div className="card overflow-hidden">
-        <div className="border-b border-line px-4 py-2.5">
-          <h3 className="text-[12.5px] font-bold text-ink">训练安排</h3>
+        <div className="border-b border-line bg-well/60 px-4 py-2.5">
+          <h3 className="display text-[13px]">训练安排</h3>
         </div>
-        <div className="divide-y divide-line">
+        <ol className="px-4 py-2">
           {advice.plan.map((p, i) => (
-            <div key={i} className="px-4 py-3">
+            <li key={i} className="relative pb-3 pl-5 pt-2 last:pb-2">
+              {i < advice.plan.length - 1 && (
+                <span aria-hidden="true" className="absolute bottom-0 left-[4px] top-[18px] w-px bg-line" />
+              )}
+              <span
+                aria-hidden="true"
+                className="absolute left-0 top-[9px] h-[9px] w-[9px] rounded-full border-2 border-brand bg-card shadow-[0_0_8px_rgb(var(--c-glow)/0.5)]"
+              />
               <div className="mb-2 flex flex-wrap items-baseline gap-2">
-                <span className="text-[12.5px] font-bold text-brand-dark">{p.week}</span>
+                <span className="text-[12.5px] font-bold text-brand">{p.week}</span>
                 <span className="text-[11.5px] text-sub">{p.focus}</span>
               </div>
-              <table className="w-full">
-                <tbody>
-                  {p.drills.map((d, j) => (
-                    <tr key={j} className="border-t border-line first:border-t-0">
-                      <td className="w-[110px] py-1.5 pr-2 align-top text-[12px] font-medium text-ink">
-                        {d.name}
-                      </td>
-                      <td className="py-1.5 pr-2 align-top text-[12px] text-body">{d.detail}</td>
-                      <td className="w-[72px] py-1.5 align-top text-right text-[11px] text-sub">
-                        {d.freq}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+              <div className="overflow-hidden rounded-btn border border-line">
+                {p.drills.map((d, j) => (
+                  <div
+                    key={j}
+                    className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-0.5 border-t border-line px-3 py-2 first:border-t-0 sm:grid-cols-[110px_minmax(0,1fr)_72px]"
+                  >
+                    <span className="text-[12px] font-medium text-ink">{d.name}</span>
+                    <span className="text-right text-[11px] text-sub sm:order-last">{d.freq}</span>
+                    <span className="col-span-2 text-[12px] leading-relaxed text-body sm:col-span-1">
+                      {d.detail}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </li>
           ))}
-        </div>
+        </ol>
       </div>
 
       {/* 要点 + 注意 */}
       <div className="grid gap-3 md:grid-cols-2">
         {advice.keyPoints.length > 0 && (
           <div className="card p-4">
-            <h3 className="mb-2 text-[12.5px] font-bold text-ink">关键要点</h3>
-            <ul className="space-y-1.5">
+            <h3 className="display mb-2.5 text-[13px]">关键要点</h3>
+            <ul className="space-y-2">
               {advice.keyPoints.map((k, i) => (
-                <li key={i} className="flex gap-2 text-[12px] leading-relaxed text-body">
-                  <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-brand" />
+                <li key={i} className="flex gap-2.5 text-[12px] leading-relaxed text-body">
+                  <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-brand shadow-[0_0_6px_rgb(var(--c-glow)/0.6)]" />
                   {k}
                 </li>
               ))}
@@ -161,12 +182,12 @@ export function AdviceCard({
           </div>
         )}
         {advice.cautions.length > 0 && (
-          <div className="card p-4">
-            <h3 className="mb-2 text-[12.5px] font-bold text-ink">注意事项</h3>
-            <ul className="space-y-1.5">
+          <div className="card border-grade-line-pass/70 p-4">
+            <h3 className="display mb-2.5 text-[13px]">注意事项</h3>
+            <ul className="space-y-2">
               {advice.cautions.map((c, i) => (
-                <li key={i} className="flex gap-2 text-[12px] leading-relaxed text-body">
-                  <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-grade-pass" />
+                <li key={i} className="flex gap-2.5 text-[12px] leading-relaxed text-body">
+                  <span className="mt-[6px] h-1.5 w-1.5 shrink-0 rounded-full bg-grade-pass" />
                   {c}
                 </li>
               ))}

@@ -435,7 +435,7 @@ export function RoutineRecorder() {
         <a href="/teacher/aerobics" className={stageBtnGhost}>
           ← 返回
         </a>
-        <span className="truncate rounded-full bg-black/50 px-2.5 py-1 text-[12px] font-semibold text-white/90 backdrop-blur-sm">
+        <span className="truncate rounded-full border border-white/10 bg-black/45 px-3 py-1 text-[12px] font-semibold text-white/90 backdrop-blur-md">
           录制标准动作
         </span>
       </div>
@@ -611,7 +611,7 @@ export function RoutineRecorder() {
               </div>
 
               {error && (
-                <p className="rounded-btn border border-grade-fail/40 bg-grade-fail/10 px-3 py-2 text-[12.5px] text-grade-fail">
+                <p className="notice-err">
                   {error}
                 </p>
               )}
@@ -651,7 +651,7 @@ export function RoutineRecorder() {
               <>
                 {stage === "countdown" && (
                   <div className="absolute inset-0 flex items-center justify-center bg-black/45">
-                    <span className="num text-[96px] font-bold text-white">{countdown}</span>
+                    <span key={countdown} className="num text-[120px] leading-none text-white [text-shadow:0_0_40px_rgb(var(--c-glow)/0.8)] motion-safe:animate-[rise_0.45s_var(--ease-out)]">{countdown}</span>
                   </div>
                 )}
                 {stage === "arming" && (
@@ -677,7 +677,7 @@ export function RoutineRecorder() {
           {/* 右上角骨架小窗：只看骨架，不受背景干扰 */}
           {cameraReady && (
             <div
-              className="pointer-events-none absolute right-3 top-16 z-20 w-[26%] max-w-[190px] overflow-hidden rounded-xl border border-white/15 shadow-2xl"
+              className="pointer-events-none absolute right-3 top-16 z-20 w-[26%] max-w-[190px] overflow-hidden rounded-card border border-white/15 shadow-[0_18px_40px_-12px_rgb(0_0_0/0.8),0_0_0_1px_rgb(var(--c-glow)/0.18)]"
               // 盒子比例跟着摄像头走。写死 16:9 时，4:3 的画面会在盒子里左右留黑边，
               // 人形被压到只剩一半高度，小窗就失去意义了
               style={{ aspectRatio: String(videoAspect), maxHeight: "32vh" }}
@@ -694,7 +694,7 @@ export function RoutineRecorder() {
 
           {error && (
             <div className="absolute inset-x-0 bottom-24 z-20 flex justify-center px-4">
-              <p className="max-w-[560px] rounded-full bg-grade-fail/90 px-4 py-2 text-[12.5px] font-medium text-white shadow-lg">
+              <p className="max-w-[560px] rounded-card border border-white/15 bg-grade-fail/90 px-4 py-2 text-[12.5px] font-medium text-white shadow-[0_10px_30px_-8px_rgb(var(--c-fail)/0.7)] backdrop-blur-md">
                 {error}
               </p>
             </div>

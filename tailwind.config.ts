@@ -7,6 +7,7 @@ import type { Config } from "tailwindcss";
  * 1. 近黑的藏青底（不是纯黑），层级靠「表面亮度差 + 发丝边框」
  * 2. 主色是克制的电光蓝，不用霓虹青、不用紫蓝渐变
  * 3. 数字仍用得意黑，文字用系统中文字体
+ * 4. 2026-11 重构：圆角放大、阴影改为带色调的 CSS 变量（--sh-*），新增 elev / glow 色
  */
 const config: Config = {
   content: ["./src/**/*.{ts,tsx}"],
@@ -15,6 +16,8 @@ const config: Config = {
       colors: {
         // 全部走 CSS 变量：深/浅两套值在 globals.css 里定义，组件不用改
         canvas: "rgb(var(--c-canvas) / <alpha-value>)",
+        elev: "rgb(var(--c-elev) / <alpha-value>)",
+        glow: "rgb(var(--c-glow) / <alpha-value>)",
         card: "rgb(var(--c-card) / <alpha-value>)",
         well: "rgb(var(--c-well) / <alpha-value>)",
         line: {
@@ -100,12 +103,18 @@ const config: Config = {
         ],
       },
       borderRadius: {
-        card: "10px",
-        btn: "6px",
+        card: "14px",
+        btn: "10px",
       },
       boxShadow: {
-        card: "0 1px 0 rgba(255,255,255,0.03) inset",
-        pop: "0 20px 50px rgba(0,0,0,0.55)",
+        card: "var(--sh-card)",
+        lift: "var(--sh-lift)",
+        pop: "var(--sh-pop)",
+        glow: "var(--sh-glow)",
+      },
+      transitionTimingFunction: {
+        out: "cubic-bezier(0.2, 0.8, 0.2, 1)",
+        spring: "cubic-bezier(0.34, 1.4, 0.5, 1)",
       },
     },
   },

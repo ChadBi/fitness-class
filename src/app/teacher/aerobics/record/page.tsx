@@ -24,7 +24,7 @@ export default async function RecordRoutinePage() {
         <Link href="/teacher/aerobics" className="hover:text-ink">
           健美操训练
         </Link>
-        <span className="text-slate-400">/</span>
+        <span className="text-line-strong">/</span>
         <span className="font-semibold text-ink">录制标准动作</span>
       </div>
 

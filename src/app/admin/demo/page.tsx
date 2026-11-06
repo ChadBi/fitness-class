@@ -2,7 +2,11 @@ import { SubmitButton } from "@/components/submit-button";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { AppShell } from "@/components/app-shell";
 import { adminNav } from "@/lib/nav";
-import { StatCard, SectionTitle } from "@/components/ui";
+import { StatStrip, SectionTitle } from "@/components/ui";
+import { CheckCircle } from "@phosphor-icons/react/dist/ssr/CheckCircle";
+import { Info } from "@phosphor-icons/react/dist/ssr/Info";
+import { Sparkle } from "@phosphor-icons/react/dist/ssr/Sparkle";
+import { Trash } from "@phosphor-icons/react/dist/ssr/Trash";
 import { demoStats, DEMO_TEACHER_PHONE } from "@/lib/demo";
 import { TEACHER_INITIAL_PASSWORD } from "@/lib/auth/password";
 import { createDemo, removeDemo } from "./actions";
@@ -21,35 +25,49 @@ export default async function DemoPage({
     <AppShell role="ADMIN" userName={session.name} subtitle="演示数据" nav={adminNav}>
       <div className="max-w-3xl space-y-4">
         {ok === "created" && (
-          <div className="rounded-card border border-grade-line-excellent bg-grade-soft-excellent px-4 py-3">
-            <p className="text-[13px] font-bold text-grade-excellent">演示数据已生成</p>
-            <p className="mt-1 text-[12px] text-body">
-              新建 {c} 个班级、{s} 名学生、{b} 个批次。用演示教师账号登录即可查看。
-            </p>
+          <div className="notice-ok">
+            <CheckCircle size={16} weight="bold" className="mt-px shrink-0" aria-hidden="true" />
+            <div>
+              <p className="text-[13px] font-bold">演示数据已生成</p>
+              <p className="mt-0.5 text-[12px] font-normal text-body">
+                新建 {c} 个班级、{s} 名学生、{b} 个批次。用演示教师账号登录即可查看。
+              </p>
+            </div>
           </div>
         )}
         {ok === "cleared" && (
-          <div className="rounded-card border border-line bg-canvas px-4 py-3">
-            <p className="text-[13px] font-bold text-ink">演示数据已清空</p>
-            <p className="mt-1 text-[12px] text-body">
-              删除了 {c} 个演示班级、{s} 名学生。<b className="text-ink">真实班级与成绩不受影响。</b>
-            </p>
+          <div className="notice-info">
+            <Info size={16} weight="bold" className="mt-px shrink-0" aria-hidden="true" />
+            <div>
+              <p className="text-[13px] font-bold text-ink">演示数据已清空</p>
+              <p className="mt-0.5 text-[12px] font-normal text-body">
+                删除了 {c} 个演示班级、{s} 名学生。<b className="text-ink">真实班级与成绩不受影响。</b>
+              </p>
+            </div>
           </div>
         )}
 
-        <div className="grid grid-cols-3 gap-3">
-          <StatCard label="演示班级" value={stats.classCount} unit="个" />
-          <StatCard label="演示学生" value={stats.studentCount} unit="人" />
-          <StatCard label="演示批次" value={stats.batchCount} unit="个" />
-        </div>
+        <StatStrip
+          items={[
+            { label: "演示班级", value: stats.classCount, unit: "个" },
+            { label: "演示学生", value: stats.studentCount, unit: "人" },
+            { label: "演示批次", value: stats.batchCount, unit: "个" },
+          ]}
+        />
 
         {/* 生成 */}
-        <div className="card overflow-hidden">
-          <div className="border-b border-line px-5 py-3.5">
-            <h2 className="text-[14px] font-bold text-ink">生成演示数据</h2>
-            <p className="mt-0.5 text-[11.5px] text-sub">
-              用来给同事演示、或自己熟悉功能。生成的数据带「演示」标记，可一键清空。
-            </p>
+        <div className="card relative overflow-hidden">
+          <span className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-brand/70 via-brand/20 to-transparent" />
+          <div className="flex items-start gap-3 border-b border-line px-5 py-4">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-btn border border-brand-line bg-brand-soft text-brand">
+              <Sparkle size={16} weight="bold" aria-hidden="true" />
+            </span>
+            <div>
+              <h2 className="display text-[14.5px] text-ink">生成演示数据</h2>
+              <p className="mt-0.5 text-[11.5px] leading-relaxed text-sub">
+                用来给同事演示、或自己熟悉功能。生成的数据带「演示」标记，可一键清空。
+              </p>
+            </div>
           </div>
 
           <form action={createDemo} className="space-y-4 px-5 py-4">
@@ -92,12 +110,16 @@ export default async function DemoPage({
               </div>
             </div>
 
-            <div className="rounded-btn border border-line bg-canvas px-3.5 py-2.5">
+            <div className="rounded-btn border border-line bg-well px-3.5 py-2.5">
               <p className="text-[11.5px] leading-relaxed text-sub">
                 生成后可用演示教师账号登录查看：
-                <b className="tabular ml-1 text-ink">{DEMO_TEACHER_PHONE}</b>
+                <b className="tabular ml-1 rounded-[5px] border border-line-strong bg-card px-1.5 py-px font-mono text-[11px] font-semibold text-ink">
+                  {DEMO_TEACHER_PHONE}
+                </b>
                 <span className="mx-1">/</span>
-                <b className="tabular text-ink">{TEACHER_INITIAL_PASSWORD}</b>
+                <b className="tabular rounded-[5px] border border-line-strong bg-card px-1.5 py-px font-mono text-[11px] font-semibold text-ink">
+                  {TEACHER_INITIAL_PASSWORD}
+                </b>
                 <br />
                 学生会按性别生成真实分布的成绩，每班第 2 人设为免测，用于验证均分分母剔除。
               </p>
@@ -109,27 +131,36 @@ export default async function DemoPage({
           </form>
         </div>
 
-        {/* 清空 */}
+        {/* 清空：危险区，红色语义与上面的普通操作区分开 */}
         <div>
           <SectionTitle title="清空演示数据" desc="只删除带「演示」标记的班级" />
-          <div className="card px-5 py-4">
-            <p className="text-[12px] leading-relaxed text-body">
-              删除范围：{stats.classCount} 个演示班级及其学生、批次、成绩、AI 建议。
-              <br />
-              <b className="text-ink">真实班级、真实学生、真实成绩不会被删除。</b>
-            </p>
-            <form action={removeDemo} className="mt-3">
-              <button
-                type="submit"
-                disabled={stats.classCount === 0}
-                className="btn-ghost border-grade-line-fail text-grade-fail hover:bg-grade-soft-fail"
-              >
-                清空演示数据
-              </button>
-            </form>
-            {stats.classCount === 0 && (
-              <p className="mt-2 text-[11px] text-sub">当前没有演示数据</p>
-            )}
+          <div className="card relative overflow-hidden border-grade-line-fail">
+            <span className="absolute inset-y-0 left-0 w-[3px] bg-grade-fail/70" />
+            <div className="flex items-start gap-3 px-5 py-4">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-btn border border-grade-line-fail bg-grade-soft-fail text-grade-fail">
+                <Trash size={16} weight="bold" aria-hidden="true" />
+              </span>
+              <div className="min-w-0">
+                <p className="text-[12px] leading-relaxed text-body">
+                  删除范围：{stats.classCount} 个演示班级及其学生、批次、成绩、AI 建议。
+                  <br />
+                  <b className="text-ink">真实班级、真实学生、真实成绩不会被删除。</b>
+                </p>
+                <form action={removeDemo} className="mt-3">
+                  <button
+                    type="submit"
+                    disabled={stats.classCount === 0}
+                    className="btn border border-grade-line-fail bg-grade-soft-fail text-grade-fail enabled:hover:border-grade-fail/70 enabled:hover:bg-grade-fail/15"
+                  >
+                    <Trash size={14} weight="bold" aria-hidden="true" />
+                    清空演示数据
+                  </button>
+                </form>
+                {stats.classCount === 0 && (
+                  <p className="mt-2 text-[11px] text-sub">当前没有演示数据</p>
+                )}
+              </div>
+            </div>
           </div>
         </div>
       </div>

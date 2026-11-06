@@ -91,14 +91,14 @@ export default async function RoutineDetailPage({
         <Link href="/teacher/aerobics" className="hover:text-ink">
           健美操训练
         </Link>
-        <span className="text-slate-400">/</span>
+        <span className="text-line-strong">/</span>
         <span className="font-semibold text-ink">{routine.name}</span>
         {routine.status !== "ACTIVE" && (
-          <span className="tag border-grade-fail/50 text-grade-fail">已停用</span>
+          <span className="tag border-grade-line-fail bg-grade-soft-fail text-grade-fail">已停用</span>
         )}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
+      <div className="mb-6 grid gap-4 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div>
           {previewable ? (
             <RoutinePreview
@@ -109,8 +109,8 @@ export default async function RoutineDetailPage({
               frameCount={routine.frameCount}
             />
           ) : (
-            <div className="card flex aspect-video items-center justify-center">
-              <span className="text-[12.5px] text-grade-pass">模板缺少宽高比信息，无法回放</span>
+            <div className="card flex aspect-video items-center justify-center bg-well/60">
+              <span className="notice-warn">模板缺少宽高比信息，无法回放</span>
             </div>
           )}
           {routine.description && (
@@ -129,34 +129,34 @@ export default async function RoutineDetailPage({
           />
 
           <div className="card px-3.5 py-3">
-            <div className="text-[10.5px] font-semibold tracking-[0.04em] text-sub">
+            <div className="eyebrow">
               模板信息
             </div>
             <dl className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-[12px]">
               <div>
-                <dt className="text-sub">级别</dt>
+                <dt className="text-[11px] text-sub">级别</dt>
                 <dd className="text-ink">{routine.level}</dd>
               </div>
               <div>
-                <dt className="text-sub">帧数</dt>
+                <dt className="text-[11px] text-sub">帧数</dt>
                 <dd className="num text-ink">{routine.frameCount}</dd>
               </div>
               <div>
-                <dt className="text-sub">采样率</dt>
+                <dt className="text-[11px] text-sub">采样率</dt>
                 <dd className="num text-ink">{routine.sampleFps} Hz</dd>
               </div>
               <div>
-                <dt className="text-sub">模板版本</dt>
+                <dt className="text-[11px] text-sub">模板版本</dt>
                 <dd className="num text-ink">v{routine.templateVersion}</dd>
               </div>
               <div>
-                <dt className="text-sub">录制宽高比</dt>
+                <dt className="text-[11px] text-sub">录制宽高比</dt>
                 <dd className="num text-ink">
                   {previewable ? meta.aspect.toFixed(2) : "—"}
                 </dd>
               </div>
               <div>
-                <dt className="text-sub">模型 / 设备</dt>
+                <dt className="text-[11px] text-sub">模型 / 设备</dt>
                 <dd className="text-ink">
                   {previewable ? `${meta.model.toUpperCase()} · ${meta.delegate}` : "—"}
                 </dd>
@@ -171,12 +171,12 @@ export default async function RoutineDetailPage({
 
           {segments.length > 0 && (
             <div className="card px-3.5 py-3">
-              <div className="text-[10.5px] font-semibold tracking-[0.04em] text-sub">
+              <div className="eyebrow">
                 分段{segments[0]?.auto ? "（按时间自动均分）" : "（教师手动标记）"}
               </div>
               <ol className="mt-2 space-y-1">
                 {segments.map((s, i) => (
-                  <li key={`${s.name}-${i}`} className="flex justify-between text-[12px]">
+                  <li key={`${s.name}-${i}`} className="flex justify-between rounded-[6px] px-1.5 py-0.5 text-[12px] even:bg-well/60">
                     <span className="text-body">{s.name}</span>
                     <span className="num text-sub">
                       {formatClock(s.startMs)}–{formatClock(s.endMs)}
@@ -212,14 +212,14 @@ export default async function RoutineDetailPage({
             </thead>
             <tbody>
               {sessions.map((s) => (
-                <tr key={s.id}>
+                <tr key={s.id} className="even:bg-well/40">
                   <td className="td num text-sub">{fmtDate(s.createdAt)}</td>
                   <td className="td text-ink">
                     {s.student.name}
-                    <span className="ml-1.5 text-[11px] text-sub">{s.student.studentNo}</span>
+                    <span className="tabular ml-1.5 text-[11px] text-sub">{s.student.studentNo}</span>
                   </td>
                   <td className="td text-sub">{s.student.class.name}</td>
-                  <td className="td num font-bold">
+                  <td className="td num text-[14px] text-ink">
                     {s.totalScore === null ? (
                       <span className="text-sub">未评分</span>
                     ) : (
@@ -230,7 +230,7 @@ export default async function RoutineDetailPage({
                     {s.totalScore === null ? (
                       <span className="text-sub">—</span>
                     ) : (
-                      <span className="tag border-line text-body">
+                      <span className="tag border-line bg-well text-body">
                         {experimentalBand(s.totalScore)}
                       </span>
                     )}
@@ -246,7 +246,7 @@ export default async function RoutineDetailPage({
         </div>
       )}
 
-      <p className="mt-4 rounded-btn border border-line bg-well px-3 py-2 text-[11.5px] leading-relaxed text-sub">
+      <p className="notice mt-4 border-line bg-well text-[11.5px] font-normal leading-relaxed text-sub">
         {EXPERIMENTAL_NOTICE}
       </p>
     </AppShell>

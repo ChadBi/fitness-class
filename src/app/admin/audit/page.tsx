@@ -39,10 +39,16 @@ export default async function AuditPage() {
       />
 
       {logs.length > 0 && (
-        <div className="mb-4 flex flex-wrap gap-2">
+        <div className="mb-4 flex flex-wrap gap-1.5">
           {counts.map((c) => (
-            <span key={c.action} className="tag border-line bg-well text-sub">
-              {ACTION_LABEL[c.action] ?? c.action} {c._count._all}
+            <span
+              key={c.action}
+              className="inline-flex items-center gap-1.5 rounded-btn border border-line bg-card py-1 pl-2.5 pr-1 text-[11.5px] font-semibold text-body shadow-card"
+            >
+              {ACTION_LABEL[c.action] ?? c.action}
+              <span className="num min-w-[22px] rounded-[6px] bg-well px-1.5 text-center text-[13px] leading-[18px] text-ink">
+                {c._count._all}
+              </span>
             </span>
           ))}
         </div>
@@ -55,20 +61,22 @@ export default async function AuditPage() {
         />
       ) : (
         <div className="card overflow-hidden">
-          <div className="max-h-[640px] overflow-y-auto">
-            <table className="w-full">
-              <thead className="sticky top-0">
+          <div className="max-h-[640px] overflow-auto">
+            <table className="w-full min-w-[640px]">
+              {/* 表头吸顶时底部补一条发丝线，滚动时与内容分开 */}
+              <thead className="sticky top-0 z-[1] shadow-[0_1px_0_rgb(var(--c-line))]">
                 <tr>
                   <th className="th w-[150px]">时间</th>
                   <th className="th w-[130px]">操作人</th>
-                  <th className="th w-[100px]">动作</th>
+                  <th className="th w-[110px]">动作</th>
                   <th className="th">摘要</th>
                 </tr>
               </thead>
-              <tbody>
+              {/* 轻斑马纹：只给未悬停的偶数行上底色，避免盖住 .td 的悬停高亮 */}
+              <tbody className="[&>tr:nth-child(even):not(:hover)>td]:bg-well/40">
                 {logs.map((l) => (
                   <tr key={l.id}>
-                    <td className="td tabular whitespace-nowrap text-sub">
+                    <td className="td tabular whitespace-nowrap text-[12px] text-sub">
                       {l.createdAt.toLocaleString("zh-CN", {
                         month: "2-digit",
                         day: "2-digit",
@@ -83,7 +91,11 @@ export default async function AuditPage() {
                         {ROLE_LABEL[l.actorRole] ?? l.actorRole}
                       </span>
                     </td>
-                    <td className="td text-sub">{ACTION_LABEL[l.action] ?? l.action}</td>
+                    <td className="td">
+                      <span className="tag border-line bg-well font-semibold text-body">
+                        {ACTION_LABEL[l.action] ?? l.action}
+                      </span>
+                    </td>
                     <td className="td text-body">{l.summary}</td>
                   </tr>
                 ))}

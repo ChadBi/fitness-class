@@ -1,4 +1,5 @@
 import React from "react";
+import { C, ChartStyle, GlowFilter, NUM_FONT, chartColor, useChartId } from "./theme";
 /**
  * 雷达图（纯 SVG，服务端渲染，无依赖）
  *
@@ -44,6 +45,7 @@ const polygon = (points: readonly (readonly [number, number])[]) =>
 const clamp01 = (v: number | null | undefined) => Math.min(Math.max((v ?? 0) / 100, 0), 1);
 
 export function RadarChart({ axes, series, showValues }: Props) {
+  const uid = useChartId("rd");
   const n = axes.length;
   if (n < 3 || series.length === 0) return null;
 
@@ -51,20 +53,33 @@ export function RadarChart({ axes, series, showValues }: Props) {
   const withValues = showValues ?? series.length === 1;
 
   return (
-    <div>
+    <div className="cx-root">
+      <ChartStyle />
       <svg
         viewBox={`0 0 ${W} ${H}`}
         className="h-auto w-full"
         role="img"
         aria-label="体质能力雷达图"
       >
-        {/* 网格环 */}
+        <defs>
+          <radialGradient id={`${uid}-bg`} cx={CX} cy={CY} r={R} gradientUnits="userSpaceOnUse">
+            <stop offset="0%" stopColor={C.brand} stopOpacity={0.07} />
+            <stop offset="100%" stopColor={C.brand} stopOpacity={0} />
+          </radialGradient>
+          <GlowFilter id={`${uid}-glow`} w={W} h={H} blur={3.5} strength={0.55} />
+        </defs>
+
+        {/* 底部一团很淡的主色光，让图形有落点 */}
+        <circle cx={CX} cy={CY} r={R} fill={`url(#${uid}-bg)`} />
+
+        {/* 网格环：内圈更淡，外圈稍实 */}
         {RINGS.map((ring) => (
           <polygon
             key={ring}
             points={polygon(axes.map((_, i) => pt(ring, i, n)))}
             fill="none"
-            stroke={ring === 1 ? "#2A3850" : "#1C2739"}
+            stroke={ring === 1 ? C.lineStrong : C.line}
+            strokeOpacity={ring === 1 ? 0.8 : 0.55}
             strokeWidth={1}
           />
         ))}
@@ -72,24 +87,45 @@ export function RadarChart({ axes, series, showValues }: Props) {
         {/* 轴线 */}
         {axes.map((_, i) => {
           const [x, y] = pt(1, i, n);
-          return <line key={i} x1={CX} y1={CY} x2={x} y2={y} stroke="#1C2739" strokeWidth={1} />;
+          return (
+            <line
+              key={i}
+              x1={CX}
+              y1={CY}
+              x2={x}
+              y2={y}
+              stroke={C.line}
+              strokeOpacity={0.5}
+              strokeWidth={1}
+            />
+          );
         })}
 
         {/* 序列：先画次要的，主序列压在最上面 */}
         {[...series]
           .sort((a, b) => Number(!!a.primary) - Number(!!b.primary))
-          .map((s) => {
+          .map((s, si) => {
+            const color = chartColor(s.color);
             const pts = s.values.map((v, i) => pt(clamp01(v), i, n));
             return (
-              <g key={s.label}>
+              <g
+                key={s.label}
+                className="cx-bloom"
+                style={{
+                  transformOrigin: `${CX}px ${CY}px`,
+                  animationDelay: `${si * 120}ms`,
+                }}
+              >
                 <polygon
                   points={polygon(pts)}
-                  fill={s.color}
-                  fillOpacity={s.primary ? 0.16 : 0.07}
-                  stroke={s.color}
-                  strokeWidth={s.primary ? 2 : 1.5}
+                  fill={color}
+                  fillOpacity={s.primary ? 0.18 : 0.06}
+                  stroke={color}
+                  strokeWidth={s.primary ? 2 : 1.25}
+                  strokeOpacity={s.primary ? 1 : 0.85}
                   strokeDasharray={s.dashed ? "4 3" : undefined}
                   strokeLinejoin="round"
+                  filter={s.primary ? `url(#${uid}-glow)` : undefined}
                 />
                 {s.primary &&
                   pts.map(([x, y], i) => (
@@ -97,8 +133,10 @@ export function RadarChart({ axes, series, showValues }: Props) {
                       key={i}
                       cx={x}
                       cy={y}
-                      r={s.values[i] == null ? 2.5 : 3}
-                      fill={s.color}
+                      r={s.values[i] == null ? 2.25 : 3.25}
+                      fill={s.values[i] == null ? C.card : color}
+                      stroke={s.values[i] == null ? color : C.card}
+                      strokeWidth={1.5}
                     />
                   ))}
               </g>
@@ -123,7 +161,7 @@ export function RadarChart({ axes, series, showValues }: Props) {
                 y={ly + dy}
                 textAnchor={anchor}
                 fontSize={10.5}
-                fill="#A9B6CC"
+                fill={C.body}
                 fontWeight={600}
               >
                 {a.label}
@@ -131,10 +169,12 @@ export function RadarChart({ axes, series, showValues }: Props) {
               {withValues && (
                 <text
                   x={lx}
-                  y={ly + dy + 12}
+                  y={ly + dy + 13}
                   textAnchor={anchor}
-                  fontSize={10}
-                  fill={v == null ? "#6C7C95" : "#71829C"}
+                  fontSize={v == null ? 9.5 : 12}
+                  fill={v == null ? C.sub : C.ink}
+                  fontFamily={v == null ? undefined : NUM_FONT}
+                  style={{ fontVariantNumeric: "tabular-nums" }}
                 >
                   {v == null ? "缺测" : v.toFixed(0)}
                 </text>
@@ -147,18 +187,21 @@ export function RadarChart({ axes, series, showValues }: Props) {
       {/* 图例 */}
       {series.length > 1 && (
         <div className="mt-1 flex flex-wrap items-center justify-center gap-x-4 gap-y-1 text-[10.5px] text-sub">
-          {series.map((s) => (
-            <span key={s.label} className="flex items-center gap-1.5">
-              <span
-                className="inline-block h-[3px] w-4 rounded-full"
-                style={{
-                  backgroundColor: s.dashed ? "transparent" : s.color,
-                  borderTop: s.dashed ? `1.5px dashed ${s.color}` : undefined,
-                }}
-              />
-              {s.label}
-            </span>
-          ))}
+          {series.map((s) => {
+            const color = chartColor(s.color);
+            return (
+              <span key={s.label} className="flex items-center gap-1.5">
+                <span
+                  className="inline-block h-[3px] w-4 rounded-full"
+                  style={{
+                    backgroundColor: s.dashed ? "transparent" : color,
+                    borderTop: s.dashed ? `1.5px dashed ${color}` : undefined,
+                  }}
+                />
+                {s.label}
+              </span>
+            );
+          })}
         </div>
       )}
     </div>
@@ -167,7 +210,7 @@ export function RadarChart({ axes, series, showValues }: Props) {
 
 /** 兼容旧用法的图例（个人页仍在用） */
 export function RadarLegend({
-  color = "#4C8DFF",
+  color = "rgb(var(--c-brand))",
   selfLabel = "本人",
   compareLabel = "班级均值",
 }: {
@@ -180,7 +223,7 @@ export function RadarLegend({
       <span className="flex items-center gap-1.5">
         <span
           className="inline-block h-[3px] w-4 rounded-full"
-          style={{ backgroundColor: color }}
+          style={{ backgroundColor: chartColor(color) }}
         />
         {selfLabel}
       </span>

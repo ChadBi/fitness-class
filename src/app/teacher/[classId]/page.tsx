@@ -135,7 +135,7 @@ export default async function ClassOverview({
           <Link href="/teacher" className="hover:text-ink">
             我的班级
           </Link>
-          <span className="text-slate-400">/</span>
+          <span className="text-line-strong">/</span>
           <span className="font-semibold text-ink">{cls.name}</span>
         </div>
         <div className="flex items-center gap-2">
@@ -165,10 +165,11 @@ export default async function ClassOverview({
             <Link
               key={b.id}
               href={`/teacher/${classId}?batch=${b.id}`}
+              aria-current={b.id === batch.id ? "page" : undefined}
               className={`rounded-full border px-3 py-1 text-[11.5px] font-semibold transition-colors ${
                 b.id === batch.id
-                  ? "border-brand bg-brand-soft text-brand-dark"
-                  : "border-line bg-card text-sub hover:text-ink"
+                  ? "border-brand-line bg-brand-soft text-brand shadow-glow"
+                  : "border-line bg-card text-sub hover:border-line-strong hover:text-ink"
               }`}
             >
               {b.name}
@@ -240,7 +241,7 @@ export default async function ClassOverview({
           />
 
           {ins.delta && (
-            <div className="mt-4 rounded-btn border border-line bg-canvas px-3 py-2.5">
+            <div className="mt-4 rounded-btn border border-line bg-well px-3 py-2.5">
               <p className="text-[11px] font-semibold text-ink">较「{ins.prev?.name}」</p>
               <p className="mt-1 text-[11.5px] text-sub">
                 进步 <b className="text-grade-excellent">{ins.delta.improved}</b> 人 · 退步{" "}
@@ -263,10 +264,10 @@ export default async function ClassOverview({
             <div className="space-y-2">
               {ins.weakItems.map((it, i) => (
                 <div key={`${it.code}-${it.gender}`} className="flex items-center gap-2.5">
-                  <span className="tabular w-4 text-[10.5px] text-slate-400">{i + 1}</span>
+                  <span className="num w-4 text-[12px] text-sub">{i + 1}</span>
                   <span className="w-[92px] truncate text-[12px] font-medium text-ink">{it.name}</span>
                   <span className="w-6 text-[10px] text-sub">{it.gender === "M" ? "男" : "女"}</span>
-                  <div className="h-2 flex-1 overflow-hidden rounded-full bg-canvas">
+                  <div className="h-2 flex-1 overflow-hidden rounded-full border border-line/60 bg-well">
                     <div
                       className={`h-full rounded-full ${
                         it.avgScore >= 90
@@ -293,7 +294,7 @@ export default async function ClassOverview({
 
           {/* 全部项目均分：薄弱项只列 4 项，这里补齐七项，卡片不至于空半截 */}
           <div className="mt-4 border-t border-line pt-3">
-            <p className="mb-2 text-[10.5px] font-semibold tracking-[0.04em] text-sub">
+            <p className="eyebrow mb-2">
               全部项目均分
             </p>
             <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 sm:grid-cols-3">
@@ -333,13 +334,13 @@ export default async function ClassOverview({
               {
                 label: batch.name,
                 values: ins.radar.map((r) => r.value),
-                color: "#4C8DFF",
+                color: "rgb(var(--c-glow))",
                 primary: true,
               },
               ...historyBatches.map((b, i) => ({
                 label: b.name,
                 values: (radarMap.get(b.id) ?? []).map((r) => r.value),
-                color: i === 0 ? "#6C7C95" : "#3DD6C4",
+                color: i === 0 ? "rgb(var(--c-s400))" : "rgb(var(--c-track))",
                 dashed: true,
               })),
             ]}
@@ -362,13 +363,13 @@ export default async function ClassOverview({
                 {
                   label: cls.name,
                   values: ins.radar.map((r) => r.value),
-                  color: "#4C8DFF",
+                  color: "rgb(var(--c-glow))",
                   primary: true,
                 },
                 ...siblingBatches.map((c, i) => ({
                   label: c.name,
                   values: (radarMap.get(c.batchId) ?? []).map((r) => r.value),
-                  color: i === 0 ? "#3DD6C4" : "#FBBF24",
+                  color: i === 0 ? "rgb(var(--c-track))" : "rgb(var(--c-pass))",
                   dashed: true,
                 })),
               ]}
@@ -416,8 +417,8 @@ export default async function ClassOverview({
           <LineChart
             points={classHistory.map((h) => ({ label: h.label, value: h.value }))}
             refs={[
-              { value: 80, label: "评优", color: "#4C8DFF" },
-              { value: 60, label: "达标", color: "#D97706" },
+              { value: 80, label: "评优", color: "rgb(var(--c-glow))" },
+              { value: 60, label: "达标", color: "rgb(var(--c-pass))" },
             ]}
           />
         </div>
@@ -452,7 +453,7 @@ export default async function ClassOverview({
               </thead>
               <tbody>
                 {ins.focus.slice(0, 30).map((f) => (
-                  <tr key={f.id}>
+                  <tr key={f.id} className="even:bg-well/40">
                     <td className="td tabular text-sub">{f.studentNo}</td>
                     <td className="td font-medium">
                       <Link
@@ -478,7 +479,7 @@ export default async function ClassOverview({
             </table>
             </div>
             {ins.focus.length > 30 && (
-              <div className="border-t border-line bg-canvas px-3 py-2 text-[11px] text-sub">
+              <div className="border-t border-line bg-well/60 px-3 py-2 text-[11px] text-sub">
                 仅显示前 30 人，共 {ins.focus.length} 人
               </div>
             )}
@@ -507,7 +508,7 @@ export default async function ClassOverview({
               </thead>
               <tbody>
                 {ins.honorGap.slice(0, 15).map((f) => (
-                  <tr key={f.id}>
+                  <tr key={f.id} className="even:bg-well/40">
                     <td className="td tabular text-sub">{f.studentNo}</td>
                     <td className="td font-medium">
                       <Link
@@ -530,7 +531,7 @@ export default async function ClassOverview({
             </table>
             </div>
             {ins.honorGap.length > 15 && (
-              <div className="border-t border-line bg-canvas px-3 py-2 text-[11px] text-sub">
+              <div className="border-t border-line bg-well/60 px-3 py-2 text-[11px] text-sub">
                 仅显示差距最小的 15 人，共 {ins.honorGap.length} 人
               </div>
             )}

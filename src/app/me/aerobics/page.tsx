@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { Info } from "@phosphor-icons/react/dist/ssr/Info";
+import { Play } from "@phosphor-icons/react/dist/ssr/Play";
 import { AppShell } from "@/components/app-shell";
 import { LineChart } from "@/components/charts/line";
 import { Empty, SectionTitle } from "@/components/ui";
@@ -82,15 +84,16 @@ export default async function AerobicsHome() {
       nav={studentNav}
     >
       <div className="mb-4">
-        <h1 className="display text-[20px]">健美操训练</h1>
-        <p className="mt-1 text-[12.5px] leading-relaxed text-sub">
+        <h1 className="display-brand text-[26px] leading-tight sm:text-[30px]">健美操训练</h1>
+        <p className="mt-1.5 max-w-[60ch] text-[12.5px] leading-relaxed text-sub">
           摄像头画面只在你自己的浏览器里处理，不上传任何视频。训练结束后只保存分数与分析结果。
         </p>
       </div>
 
-      <p className="mb-4 rounded-btn border border-line bg-well px-3 py-2 text-[11.5px] leading-relaxed text-sub">
-        {EXPERIMENTAL_NOTICE}
-      </p>
+      <div className="notice mb-5 border-line bg-well/70 text-[11.5px] font-normal leading-relaxed text-sub">
+        <Info size={15} weight="bold" className="mt-[1px] shrink-0 text-brand" aria-hidden="true" />
+        <p>{EXPERIMENTAL_NOTICE}</p>
+      </div>
 
       <SectionTitle title="可用套路" desc="点击进入训练，跟着标准动作做完整段" />
 
@@ -100,27 +103,41 @@ export default async function AerobicsHome() {
           desc="教师端录制一套标准动作后，这里会出现可训练的套路。"
         />
       ) : (
-        <div className="mb-7 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {routines.map((r) => {
             const segCount = Array.isArray(r.segments) ? r.segments.length : 0;
             return (
               <Link
                 key={r.id}
                 href={`/me/aerobics/${r.id}`}
-                className="card px-4 py-3.5 transition-colors hover:border-line-strong"
+                className="card card-interactive group relative flex flex-col overflow-hidden px-4 pb-3.5 pt-4"
               >
-                <div className="flex items-start justify-between gap-2">
-                  <span className="text-[14px] font-semibold text-ink">{r.name}</span>
-                  <span className="tag border-line text-sub">{fmtDuration(r.durationMs)}</span>
+                <span
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 bg-[radial-gradient(90%_70%_at_100%_0%,rgb(var(--c-glow)/0.10),transparent_60%)] opacity-60 transition-opacity duration-300 group-hover:opacity-100"
+                />
+                <div className="relative flex items-start justify-between gap-3">
+                  <span className="text-[14.5px] font-semibold leading-snug text-ink">{r.name}</span>
+                  <span className="tag num border-line bg-well text-[12px] text-body">
+                    {fmtDuration(r.durationMs)}
+                  </span>
                 </div>
                 {r.description && (
-                  <p className="mt-1.5 line-clamp-2 text-[12px] leading-relaxed text-sub">
+                  <p className="relative mt-1.5 line-clamp-2 text-[12px] leading-relaxed text-sub">
                     {r.description}
                   </p>
                 )}
-                <p className="mt-2 text-[11px] text-sub">
-                  {segCount > 0 ? `${segCount} 段` : "未分段"} · 需全身入镜
-                </p>
+                <div className="relative mt-auto flex items-center justify-between gap-2 pt-3">
+                  <p className="text-[11px] text-sub">
+                    {segCount > 0 ? `${segCount} 段` : "未分段"} · 需全身入镜
+                  </p>
+                  <span
+                    aria-hidden="true"
+                    className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-brand-line bg-brand-soft text-brand transition-[transform,box-shadow] duration-300 ease-out group-hover:scale-105 group-hover:shadow-glow"
+                  >
+                    <Play size={13} weight="fill" />
+                  </span>
+                </div>
               </Link>
             );
           })}
@@ -134,13 +151,14 @@ export default async function AerobicsHome() {
       ) : (
         <>
           {trend.length >= 2 && (
-            <div className="card mb-3 px-3 py-3">
+            <div className="card mb-3 px-3 pb-2 pt-4 sm:px-4">
               <LineChart points={trend} color="rgb(var(--c-brand))" />
             </div>
           )}
 
           <div className="card overflow-hidden">
-            <table className="w-full">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[460px]">
               <thead>
                 <tr>
                   <th className="th">日期</th>
@@ -155,9 +173,9 @@ export default async function AerobicsHome() {
                   <tr key={s.id}>
                     <td className="td num text-sub">{fmtDate(s.createdAt)}</td>
                     <td className="td text-ink">{s.routine.name}</td>
-                    <td className="td num font-bold">
+                    <td className="td num text-[16px] text-ink">
                       {s.totalScore === null ? (
-                        <span className="text-sub">未评分</span>
+                        <span className="text-[12px] text-sub">未评分</span>
                       ) : (
                         s.totalScore.toFixed(1)
                       )}
@@ -166,7 +184,7 @@ export default async function AerobicsHome() {
                       {s.totalScore === null ? (
                         <span className="text-sub">—</span>
                       ) : (
-                        <span className="tag border-line text-body">
+                        <span className="tag border-brand-line bg-brand-soft text-brand">
                           {experimentalBand(s.totalScore)}
                         </span>
                       )}
@@ -176,6 +194,7 @@ export default async function AerobicsHome() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
         </>
       )}

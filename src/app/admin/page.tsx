@@ -2,8 +2,8 @@ import { prisma } from "@/lib/db";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { AppShell } from "@/components/app-shell";
 import { adminNav } from "@/lib/nav";
-import { StatCard, SectionTitle, GradeBadge, Empty } from "@/components/ui";
-
+import { StatStrip, SectionTitle, GradeBadge, Empty } from "@/components/ui";
+import { ShieldCheck } from "@phosphor-icons/react/dist/ssr/ShieldCheck";
 
 export default async function AdminHome() {
   const session = await requireAdminPage();
@@ -64,61 +64,87 @@ export default async function AdminHome() {
 
   return (
     <AppShell role="ADMIN" userName={session.name} subtitle="只读视图 · 不修改教学数据" nav={adminNav}>
-      <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatCard label="教师" value={teacherCount} unit="人" />
-        <StatCard label="班级" value={classCount} unit="个" />
-        <StatCard label="学生" value={studentCount} unit="人" />
-        <StatCard label="测试批次" value={batchCount} unit="个" />
-      </div>
+      <StatStrip
+        className="mb-6"
+        items={[
+          { label: "教师", value: teacherCount, unit: "人" },
+          { label: "班级", value: classCount, unit: "个" },
+          { label: "学生", value: studentCount, unit: "人" },
+          { label: "测试批次", value: batchCount, unit: "个" },
+        ]}
+      />
 
-      <SectionTitle title="全部班级" desc="管理员可查看全部班级，但不能修改成绩与名单" />
+      <SectionTitle
+        title="全部班级"
+        desc="管理员可查看全部班级，但不能修改成绩与名单"
+        action={
+          rows.length > 0 ? (
+            <span className="tag border-line bg-well text-sub">
+              <span className="num mr-0.5 text-[12px] text-ink">{rows.length}</span>个班级
+            </span>
+          ) : undefined
+        }
+      />
 
       {rows.length === 0 ? (
         <Empty title="还没有班级" desc="教师创建班级后会出现在这里。" />
       ) : (
         <div className="card overflow-hidden">
           <div className="overflow-x-auto">
-<table className="w-full min-w-[760px]">
-            <thead>
-              <tr>
-                <th className="th">班级</th>
-                <th className="th w-[110px]">任课教师</th>
-                <th className="th w-[70px] text-right">人数</th>
-                <th className="th w-[80px] text-right">已测</th>
-                <th className="th w-[80px] text-right">均分</th>
-                <th className="th w-[90px]">综合</th>
-                <th className="th w-[150px]">最新批次</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((c) => (
-                <tr key={c.id}>
-                  <td className="td font-medium text-ink">{c.name}</td>
-                  <td className="td text-body">{c.teacher.displayName}</td>
-                  <td className="td tabular text-right">{c._count.students}</td>
-                  <td className="td tabular text-right">{c.tested}</td>
-                  <td className="td tabular text-right font-semibold text-ink">
-                    {c.avg != null ? c.avg.toFixed(1) : "—"}
-                  </td>
-                  <td className="td">
-                    <GradeBadge grade={c.grade} />
-                  </td>
-                  <td className="td text-sub">{c.batchName ?? "—"}</td>
+            <table className="w-full min-w-[760px]">
+              <thead>
+                <tr>
+                  <th className="th">班级</th>
+                  <th className="th w-[110px]">任课教师</th>
+                  <th className="th w-[70px] text-right">人数</th>
+                  <th className="th w-[80px] text-right">已测</th>
+                  <th className="th w-[80px] text-right">均分</th>
+                  <th className="th w-[90px]">综合</th>
+                  <th className="th w-[150px]">最新批次</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-</div>
+              </thead>
+              {/* 轻斑马纹：只给未悬停的偶数行上底色，避免盖住 .td 的悬停高亮 */}
+              <tbody className="[&>tr:nth-child(even):not(:hover)>td]:bg-well/40">
+                {rows.map((c) => (
+                  <tr key={c.id}>
+                    <td className="td font-semibold text-ink">{c.name}</td>
+                    <td className="td text-body">{c.teacher.displayName}</td>
+                    <td className="td tabular text-right">{c._count.students}</td>
+                    <td className="td tabular text-right">
+                      {c.tested > 0 ? c.tested : <span className="text-sub">0</span>}
+                    </td>
+                    <td className="td text-right">
+                      {c.avg != null ? (
+                        <span className="num text-[16px] leading-none text-ink">{c.avg.toFixed(1)}</span>
+                      ) : (
+                        <span className="text-sub">—</span>
+                      )}
+                    </td>
+                    <td className="td">
+                      <GradeBadge grade={c.grade} />
+                    </td>
+                    <td className="td text-[12px] text-sub">{c.batchName ?? "—"}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 
-      <div className="mt-6 rounded-card border border-line bg-canvas px-4 py-3.5">
-        <p className="text-[12px] font-semibold text-ink">管理员权限说明</p>
-        <p className="mt-1 text-[11.5px] leading-relaxed text-sub">
-          管理员负责教师账号与系统参数，<b className="text-ink">不参与教学数据录入</b>。
-          这样一旦出现分数争议，可以按账号权限界定来源。
-          所有改分、动名单、动批次的操作都会记入<b className="text-ink">操作审计</b>，可在左侧「操作审计」页按时间追溯。
-        </p>
+      <div className="card relative mt-6 flex items-start gap-3 overflow-hidden px-4 py-3.5">
+        <span className="absolute inset-y-0 left-0 w-[3px] bg-gradient-to-b from-brand to-brand/20" />
+        <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-btn border border-brand-line bg-brand-soft text-brand">
+          <ShieldCheck size={15} weight="bold" aria-hidden="true" />
+        </span>
+        <div>
+          <p className="text-[12.5px] font-semibold text-ink">管理员权限说明</p>
+          <p className="mt-1 max-w-[68ch] text-[11.5px] leading-relaxed text-sub">
+            管理员负责教师账号与系统参数，<b className="text-ink">不参与教学数据录入</b>。
+            这样一旦出现分数争议，可以按账号权限界定来源。
+            所有改分、动名单、动批次的操作都会记入<b className="text-ink">操作审计</b>，可在左侧「操作审计」页按时间追溯。
+          </p>
+        </div>
       </div>
     </AppShell>
   );

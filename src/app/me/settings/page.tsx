@@ -35,32 +35,30 @@ export default async function StudentSettings({
       />
 
       {user?.mustChangePassword && (
-        <div className="mb-4 rounded-btn border border-grade-line-pass bg-grade-soft-pass px-3.5 py-2.5 text-[12px] text-grade-pass">
+        <div className="notice mb-4 max-w-[440px] border-grade-line-pass bg-grade-soft-pass text-[12px] text-grade-pass">
           你还在使用初始密码。改完之前，系统会一直提示。
         </div>
       )}
 
-      <div className="card max-w-[440px] p-5">
+      <div className="card relative max-w-[440px] overflow-hidden p-5 sm:p-6">
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-brand/50 to-transparent"
+        />
         <form action={changeMyPassword}>
           {msg && (
-            <div
-              className={`mb-4 rounded-btn border px-3 py-2 text-[12.5px] font-semibold ${
-                msg.ok
-                  ? "border-grade-line-excellent bg-grade-soft-excellent text-grade-excellent"
-                  : "border-grade-line-fail bg-grade-soft-fail text-grade-fail"
-              }`}
-            >
+            <div className={`mb-4 font-semibold ${msg.ok ? "notice-ok" : "notice-err"}`}>
               {msg.text}
             </div>
           )}
 
-          <div className="mb-3">
+          <div className="mb-4 border-b border-line pb-4">
             <label className="label" htmlFor="loginName">账号</label>
             <input
               id="loginName"
               value={user?.loginName ?? ""}
               readOnly
-              className="input cursor-not-allowed opacity-70"
+              className="input num cursor-not-allowed text-[15px] opacity-70"
             />
           </div>
 
@@ -103,7 +101,7 @@ export default async function StudentSettings({
             />
           </div>
 
-          <SubmitButton className="btn-primary w-full py-2" pendingText="保存中…">
+          <SubmitButton className="btn-primary w-full py-2.5" pendingText="保存中…">
             保存新密码
           </SubmitButton>
         </form>

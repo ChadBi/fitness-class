@@ -128,11 +128,11 @@ export default async function EntryPage({
         <Link href="/teacher" className="hover:text-ink">
           我的班级
         </Link>
-        <span className="text-slate-400">/</span>
+        <span className="text-line-strong">/</span>
         <Link href={`/teacher/${classId}`} className="hover:text-ink">
           {cls.name}
         </Link>
-        <span className="text-slate-400">/</span>
+        <span className="text-line-strong">/</span>
         <span className="font-semibold text-ink">成绩录入</span>
       </div>
 

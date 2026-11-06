@@ -5,6 +5,7 @@ import { teacherNav } from "@/lib/nav";
 import { aiConfig } from "@/lib/ai/client";
 import { prisma } from "@/lib/db";
 import { testAIConnection, changePassword } from "./actions";
+import { Notice, NoticeIcon } from "../_components/notice";
 
 export default async function SettingsPage({
   searchParams,
@@ -27,24 +28,28 @@ export default async function SettingsPage({
         <div className="card overflow-hidden">
           <div className="flex items-center justify-between border-b border-line px-5 py-3.5">
             <div>
-              <h2 className="text-[14px] font-bold text-ink">AI 训练建议</h2>
-              <p className="mt-0.5 text-[11.5px] text-sub">
+              <h2 className="display text-[15px]">AI 训练建议</h2>
+              <p className="mt-1 text-[11.5px] text-sub">
                 未配置时系统自动使用内置模板，功能不受影响
               </p>
             </div>
             <span
-              className={`tag ${
+              className={`tag gap-1.5 ${
                 cfg.enabled
                   ? "border-grade-line-excellent bg-grade-soft-excellent text-grade-excellent"
-                  : "border-line bg-canvas text-sub"
+                  : "border-line bg-well text-sub"
               }`}
             >
+              <span
+                aria-hidden="true"
+                className={`h-1.5 w-1.5 rounded-full ${cfg.enabled ? "bg-grade-excellent" : "bg-sub/60"}`}
+              />
               {cfg.enabled ? "已配置" : "未配置"}
             </span>
           </div>
 
           <div className="space-y-3 px-5 py-4">
-            <dl className="grid grid-cols-[100px_1fr] gap-y-2 text-[12.5px]">
+            <dl className="grid grid-cols-[100px_1fr] overflow-hidden rounded-btn border border-line text-[12.5px] [&>*:nth-child(n+3)]:border-t [&>*]:border-line [&>*]:px-3 [&>*]:py-2 [&>dt]:bg-well/60">
               <dt className="text-sub">服务商</dt>
               <dd className="text-ink">OpenAI 兼容接口</dd>
               <dt className="text-sub">模型</dt>
@@ -70,13 +75,13 @@ export default async function SettingsPage({
               </dd>
             </dl>
 
-            <div className="rounded-btn border border-line bg-canvas px-3.5 py-3">
+            <div className="rounded-btn border border-line bg-well/70 px-3.5 py-3">
               <p className="text-[12px] font-semibold text-ink">密钥写在这里</p>
               <p className="mt-1 text-[11.5px] leading-relaxed text-sub">
-                打开项目根目录的 <code className="rounded bg-card px-1.5 py-0.5 text-[11px]">.env</code>{" "}
+                打开项目根目录的 <code className="rounded-[5px] border border-line bg-card px-1.5 py-0.5 text-[11px] text-ink">.env</code>{" "}
                 文件，填写这一行后重启开发服务器：
               </p>
-              <pre className="mt-2 overflow-x-auto rounded-[6px] bg-[#0f172a] px-3 py-2 text-[11.5px] leading-relaxed text-[#cbd5e1]">
+              <pre className="mt-2 overflow-x-auto rounded-btn border border-line bg-canvas px-3 py-2 font-mono text-[11.5px] leading-relaxed text-ink">
 {`DEEPSEEK_API_KEY="sk-你的密钥"`}
               </pre>
               <p className="mt-2 text-[11px] leading-relaxed text-sub">
@@ -92,12 +97,14 @@ export default async function SettingsPage({
                 </SubmitButton>
               </form>
               {ai === "ok" && (
-                <span className="text-[11.5px] font-semibold text-grade-excellent">
+                <span role="status" className="inline-flex items-center gap-1.5 text-[11.5px] font-semibold text-grade-excellent">
+                  <NoticeIcon ok />
                   连接正常（{ms} ms）
                 </span>
               )}
               {ai === "err" && (
-                <span className="text-[11.5px] font-semibold text-grade-fail">
+                <span role="alert" className="inline-flex items-start gap-1.5 text-[11.5px] font-semibold text-grade-fail">
+                  <NoticeIcon ok={false} />
                   连接失败：{msg}
                 </span>
               )}
@@ -108,27 +115,21 @@ export default async function SettingsPage({
         {/* 修改密码 */}
         <div className="card overflow-hidden">
           <div className="border-b border-line px-5 py-3.5">
-            <h2 className="text-[14px] font-bold text-ink">修改密码</h2>
-            <p className="mt-0.5 text-[11.5px] text-sub">
+            <h2 className="display text-[15px]">修改密码</h2>
+            <p className="mt-1 text-[11.5px] text-sub">
               当前账号 {user?.loginName}
               {user?.mustChangePassword && " · 仍在使用初始密码，建议修改"}
             </p>
           </div>
           <form action={changePassword} className="space-y-3 px-5 py-4">
             {pw === "ok" && (
-              <div className="rounded-btn border border-grade-line-excellent bg-grade-soft-excellent px-3 py-2 text-[12px] text-grade-excellent">
-                密码已更新
-              </div>
+              <Notice ok>密码已更新</Notice>
             )}
             {pw === "bad" && (
-              <div className="rounded-btn border border-grade-line-fail bg-grade-soft-fail px-3 py-2 text-[12px] text-grade-fail">
-                当前密码不正确
-              </div>
+              <Notice ok={false}>当前密码不正确</Notice>
             )}
             {pw === "short" && (
-              <div className="rounded-btn border border-grade-line-fail bg-grade-soft-fail px-3 py-2 text-[12px] text-grade-fail">
-                新密码至少 6 位，且两次输入需一致
-              </div>
+              <Notice ok={false}>新密码至少 6 位，且两次输入需一致</Notice>
             )}
             <div>
               <label className="label" htmlFor="current">

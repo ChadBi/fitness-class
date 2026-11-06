@@ -32,19 +32,24 @@ export function ThemeToggle({ className = "" }: { className?: string }) {
       onClick={toggle}
       aria-label={light ? "切换到深色" : "切换到浅色"}
       title={light ? "切换到深色" : "切换到浅色"}
-      className={`flex h-7 w-7 items-center justify-center rounded-btn border border-line text-sub
-                  transition-colors hover:border-line-strong hover:text-ink ${className}`}
+      className={`group relative flex h-8 w-8 items-center justify-center overflow-hidden rounded-full border border-line bg-card text-sub
+                  transition-all duration-300 hover:border-brand-line hover:text-brand hover:shadow-glow ${className}`}
     >
-      {light ? (
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-        </svg>
-      ) : (
-        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
-          <circle cx="12" cy="12" r="4.2" />
-          <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6" />
-        </svg>
-      )}
+      <span
+        key={light ? "moon" : "sun"}
+        className="flex motion-safe:animate-[spin-in_0.45s_cubic-bezier(0.34,1.4,0.5,1)]"
+      >
+        {light ? (
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
+          </svg>
+        ) : (
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+            <circle cx="12" cy="12" r="4.2" />
+            <path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M18.7 5.3l-1.6 1.6M6.9 17.1l-1.6 1.6" />
+          </svg>
+        )}
+      </span>
     </button>
   );
 }

@@ -75,7 +75,7 @@ export function SkeletonView({
         <canvas ref={canvasRef} className="block h-full w-full" />
       </div>
       {label && (
-        <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-[3px] bg-black/55 px-1.5 py-[1px] text-[10px] font-bold text-white">
+        <span className="pointer-events-none absolute left-1.5 top-1.5 rounded-full bg-black/55 px-2 py-[1px] text-[10px] font-bold text-white backdrop-blur-sm">
           {label}
         </span>
       )}

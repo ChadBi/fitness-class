@@ -1,4 +1,5 @@
 import React from "react";
+import { C, ChartStyle, GlowFilter, NUM_FONT, chartColor, useChartId } from "./theme";
 /**
  * 折线图（纯 SVG，服务端渲染，无依赖）
  *
@@ -30,7 +31,9 @@ const PAD = { l: 38, r: 18, t: 20, b: 38 };
 const PW = W - PAD.l - PAD.r;
 const PH = H - PAD.t - PAD.b;
 
-export function LineChart({ points, refs = [], color = "#4C8DFF" }: Props) {
+export function LineChart({ points, refs = [], color = "rgb(var(--c-brand))" }: Props) {
+  const uid = useChartId("ln");
+  const stroke = chartColor(color);
   const n = points.length;
   if (n === 0) return null;
 
@@ -82,89 +85,143 @@ export function LineChart({ points, refs = [], color = "#4C8DFF" }: Props) {
     })
     .join(" ");
 
+  const last = valid[valid.length - 1];
+
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} className="h-auto w-full" role="img" aria-label="历次总分趋势">
-      {/* 横向网格 */}
-      {ticks.map((v) => (
-        <g key={v}>
-          <line
-            x1={PAD.l}
-            y1={yOf(v)}
-            x2={W - PAD.r}
-            y2={yOf(v)}
-            stroke="#16202F"
-            strokeWidth={1}
+    <>
+      <ChartStyle />
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        className="cx-root h-auto w-full overflow-visible"
+        role="img"
+        aria-label="历次总分趋势"
+      >
+        <defs>
+          <linearGradient id={`${uid}-area`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={stroke} stopOpacity={0.24} />
+            <stop offset="100%" stopColor={stroke} stopOpacity={0} />
+          </linearGradient>
+          <GlowFilter id={`${uid}-glow`} w={W} h={H} blur={3.2} strength={0.6} />
+        </defs>
+
+        {/* 横向网格：发丝线，退到背景 */}
+        {ticks.map((v) => (
+          <g key={v}>
+            <line
+              x1={PAD.l}
+              y1={yOf(v)}
+              x2={W - PAD.r}
+              y2={yOf(v)}
+              stroke={C.line}
+              strokeOpacity={v === lo ? 0.9 : 0.5}
+              strokeWidth={1}
+            />
+            <text
+              x={PAD.l - 8}
+              y={yOf(v) + 3.5}
+              textAnchor="end"
+              fontSize={9.5}
+              fill={C.sub}
+              style={{ fontVariantNumeric: "tabular-nums" }}
+            >
+              {v}
+            </text>
+          </g>
+        ))}
+
+        {/* 参考线 */}
+        {refs.filter((r) => r.value >= lo && r.value <= hi).map((r) => {
+          const rc = chartColor(r.color);
+          return (
+            <g key={r.label}>
+              <line
+                x1={PAD.l}
+                y1={yOf(r.value)}
+                x2={W - PAD.r}
+                y2={yOf(r.value)}
+                stroke={rc}
+                strokeWidth={1}
+                strokeDasharray="4 4"
+                opacity={0.5}
+              />
+              <text
+                x={W - PAD.r}
+                y={yOf(r.value) - 5}
+                textAnchor="end"
+                fontSize={9}
+                fontWeight={600}
+                fill={rc}
+                opacity={0.9}
+              >
+                {r.label} {r.value}
+              </text>
+            </g>
+          );
+        })}
+
+        {areaPath && <path d={areaPath} fill={`url(#${uid}-area)`} className="cx-fade" />}
+        {n > 1 && valid.length > 1 && (
+          <path
+            d={path}
+            fill="none"
+            stroke={stroke}
+            strokeWidth={2.25}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            pathLength={1}
+            filter={`url(#${uid}-glow)`}
+            className="cx-draw"
           />
-          <text x={PAD.l - 8} y={yOf(v) + 3.5} textAnchor="end" fontSize={9.5} fill="#6C7C95">
-            {v}
-          </text>
-        </g>
-      ))}
+        )}
 
-      {/* 参考线 */}
-      {refs.filter((r) => r.value >= lo && r.value <= hi).map((r) => (
-        <g key={r.label}>
-          <line
-            x1={PAD.l}
-            y1={yOf(r.value)}
-            x2={W - PAD.r}
-            y2={yOf(r.value)}
-            stroke={r.color}
-            strokeWidth={1}
-            strokeDasharray="5 4"
-            opacity={0.55}
-          />
-          <text
-            x={W - PAD.r}
-            y={yOf(r.value) - 5}
-            textAnchor="end"
-            fontSize={9}
-            fill={r.color}
-            opacity={0.85}
-          >
-            {r.label} {r.value}
-          </text>
-        </g>
-      ))}
+        {valid.map((p, k) => {
+          const isLast = p === last;
+          return (
+            <g key={p.i} className="cx-fade" style={{ animationDelay: `${300 + k * 80}ms` }}>
+              {isLast && (
+                <circle cx={xOf(p.i)} cy={yOf(p.value)} r={8} fill={stroke} fillOpacity={0.16} />
+              )}
+              <circle
+                cx={xOf(p.i)}
+                cy={yOf(p.value)}
+                r={isLast ? 4 : 3.25}
+                fill={C.card}
+                stroke={stroke}
+                strokeWidth={2}
+              />
+              <text
+                x={xOf(p.i)}
+                y={yOf(p.value) - (isLast ? 13 : 10)}
+                textAnchor="middle"
+                fontSize={isLast ? 13 : 10.5}
+                fill={isLast ? C.ink : C.body}
+                fontFamily={NUM_FONT}
+                style={{ fontVariantNumeric: "tabular-nums" }}
+              >
+                {p.value.toFixed(1)}
+              </text>
+            </g>
+          );
+        })}
 
-      {areaPath && <path d={areaPath} fill={color} fillOpacity={0.08} />}
-      {n > 1 && valid.length > 1 && (
-        <path d={path} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" />
-      )}
-
-      {valid.map((p) => (
-        <g key={p.i}>
-          <circle cx={xOf(p.i)} cy={yOf(p.value)} r={3.5} fill="#fff" stroke={color} strokeWidth={2} />
-          <text
-            x={xOf(p.i)}
-            y={yOf(p.value) - 10}
-            textAnchor="middle"
-            fontSize={10}
-            fontWeight={700}
-            fill={color}
-          >
-            {p.value.toFixed(1)}
-          </text>
-        </g>
-      ))}
-
-      {/* X 轴标签：点多时隔一个显示，避免挤在一起 */}
-      {points.map((p, i) => {
-        const show = n <= 6 || i % Math.ceil(n / 6) === 0 || i === n - 1;
-        if (!show) return null;
-        return (
-          <text
-            key={i}
-            x={xOf(i)}
-            y={H - 14}
-            textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"}
-            fontSize={9.5}
-            fill="#71829C"
-          >
-            {p.label}
-          </text>
-        );
-      })}
-    </svg>
+        {/* X 轴标签：点多时隔一个显示，避免挤在一起 */}
+        {points.map((p, i) => {
+          const show = n <= 6 || i % Math.ceil(n / 6) === 0 || i === n - 1;
+          if (!show) return null;
+          return (
+            <text
+              key={i}
+              x={xOf(i)}
+              y={H - 14}
+              textAnchor={i === 0 ? "start" : i === n - 1 ? "end" : "middle"}
+              fontSize={9.5}
+              fill={C.sub}
+            >
+              {p.label}
+            </text>
+          );
+        })}
+      </svg>
+    </>
   );
 }

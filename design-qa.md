@@ -2,6 +2,9 @@
 
 final result: passed
 
+> **2026-11-06 起由「全站 UI 重构」取代**：登录页主视觉改为 three.js 3D 粒子，SVG 流光与 `login-track-lights.tsx` 已删除。
+> 新的验收记录见文末「全站 UI 重构（2026-11-06）」。以下为旧版记录，保留作历史参考。
+
 ## 对照依据与环境
 
 - Source visual truth: `docs/design/login-reference.png`，用户选定的第二张设计稿。
@@ -89,3 +92,13 @@ Evidence: `.shots/login/comparison-v2.png`、`.shots/login/form-comparison-v2.pn
 - 使用 `LOGIN_CHECK_SITE=https://tice.chaina1.com` 运行完整浏览器检查，八种视口、双主题、三角色真实登录及输入期间动态光效均通过。
 - 最新 `.shots/login/motion-light-after.png` 与 `.shots/login/motion-dark-after.png` 为线上浏览器截图，已打开检查。页面布局、背景与本地已验收版本一致。
 - 详细备份、镜像和回滚记录见 `docs/部署说明.md` 第七节。
+
+## 全站 UI 重构（2026-11-06）
+
+final result: passed（本地 standalone 生产构建 + 线上 https://tice.chaina1.com）
+
+- 登录页：three.js 3D 粒子，2 万颗（手机 8 千），在奔跑人形、立体跑道、「体测」字样间循环变形；鼠标斥力，点击空白处触发冲击波并切换形态。three.js 是独立的异步 chunk（673KB 未压缩），登录页本身 28KB，首屏 JS 共 149kB。
+- 验证方式：截图工具在本机只返回元数据，所以用 `scripts/shot-login-frames.ts` 按引擎时钟（`data-clock`）分段取帧，再把截图降采样成亮度图检查形状和构图。人形、跑道、字样都能辨认；标题、人形、玻璃面板之间没有重叠。
+- 回归：`check-login-design.ts` 改为检查 `canvas[data-particles]` 与 `data-frame`，新增无 WebGL 时回退的检查；本地与线上都通过。`check-login-flow.ts`、`npm run verify`（55 项）通过。
+- 内页：`scripts/shot-inner.ts` 三角色 10 个页面 × 深浅主题，全部 200，无页面异常。
+- 已知遗留：favicon 仍然缺失（这是原有的 404）；没有在真实手机和低端显卡上测帧率。

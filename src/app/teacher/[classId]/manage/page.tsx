@@ -5,6 +5,7 @@ import { AppShell } from "@/components/app-shell";
 import { teacherNav } from "@/lib/nav";
 import { SectionTitle, Empty, GradeBadge } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
+import { Notice } from "../../_components/notice";
 import { GRADE_LABEL } from "@/lib/standard";
 import { renameBatch, deleteBatch, createBatch, addStudent, updateStudent, deleteStudent, transferStudent } from "./actions";
 
@@ -82,16 +83,10 @@ export default async function ManagePage({
       nav={teacherNav(classId)}
     >
       {msg && (
-        <div
-          className={`mb-4 rounded-btn border px-3 py-2 text-[12.5px] font-semibold ${
-            isErr
-              ? "border-grade-line-fail bg-grade-soft-fail text-grade-fail"
-              : "border-grade-line-excellent bg-grade-soft-excellent text-grade-excellent"
-          }`}
-        >
+        <Notice ok={!isErr} className="mb-4">
           {msg}
           {sp.n && <span className="tabular"> （{sp.n} 条）</span>}
-        </div>
+        </Notice>
       )}
 
       {/* 批次 */}
@@ -101,7 +96,7 @@ export default async function ManagePage({
       />
 
       <details className="card mb-3 px-4 py-3">
-        <summary className="cursor-pointer text-[13px] font-semibold text-ink">新建批次</summary>
+        <summary className="cursor-pointer select-none text-[13px] font-semibold text-ink transition-colors marker:text-brand hover:text-brand">新建批次</summary>
         <form action={createBatch} className="mt-3 flex flex-wrap items-end gap-3">
           <input type="hidden" name="classId" value={classId} />
           <div className="min-w-[180px] flex-1">
@@ -131,7 +126,7 @@ export default async function ManagePage({
             </thead>
             <tbody>
               {cls.batches.map((b) => (
-                <tr key={b.id}>
+                <tr key={b.id} className="even:bg-well/40">
                   <td className="td">
                     <form action={renameBatch} className="flex items-center gap-2">
                       <input type="hidden" name="classId" value={classId} />
@@ -140,9 +135,9 @@ export default async function ManagePage({
                         name="name"
                         maxLength={40}
                         defaultValue={b.name}
-                        className="w-full rounded-[4px] border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-ink hover:border-line focus:border-brand focus:bg-well focus:outline-none"
+                        className="w-full rounded-btn border border-transparent bg-transparent transition-colors px-1.5 py-1 text-[13px] text-ink hover:border-line focus:border-brand focus:bg-well focus:outline-none"
                       />
-                      <button type="submit" className="shrink-0 text-[11px] font-semibold text-brand">
+                      <button type="submit" className="shrink-0 rounded-btn px-1.5 py-0.5 text-[11px] font-semibold text-brand transition-colors hover:bg-brand-soft">
                         保存
                       </button>
                     </form>
@@ -159,7 +154,7 @@ export default async function ManagePage({
                         </button>
                       </form>
                     ) : (
-                      <span className="text-[11px] text-slate-400">有成绩，锁定</span>
+                      <span className="tag border-line bg-well text-sub">有成绩，锁定</span>
                     )}
                   </td>
                 </tr>
@@ -176,7 +171,7 @@ export default async function ManagePage({
       />
 
       <details className="card mb-3 px-4 py-3">
-        <summary className="cursor-pointer text-[13px] font-semibold text-ink">添加学生</summary>
+        <summary className="cursor-pointer select-none text-[13px] font-semibold text-ink transition-colors marker:text-brand hover:text-brand">添加学生</summary>
         <form action={addStudent} className="mt-3 flex flex-wrap items-end gap-3">
           <input type="hidden" name="classId" value={classId} />
           <div className="w-[140px]">
@@ -226,7 +221,7 @@ export default async function ManagePage({
               </thead>
               <tbody>
                 {cls.students.map((s) => (
-                  <tr key={s.id}>
+                  <tr key={s.id} className="even:bg-well/40">
                     <td className="td tabular text-sub">{s.studentNo}</td>
                     <td className="td">
                       <form action={updateStudent} className="flex items-center gap-2">
@@ -236,12 +231,12 @@ export default async function ManagePage({
                           name="name"
                           maxLength={20}
                           defaultValue={s.name}
-                          className="w-full rounded-[4px] border border-transparent bg-transparent px-1.5 py-1 text-[13px] text-ink hover:border-line focus:border-brand focus:bg-well focus:outline-none"
+                          className="w-full rounded-btn border border-transparent bg-transparent transition-colors px-1.5 py-1 text-[13px] text-ink hover:border-line focus:border-brand focus:bg-well focus:outline-none"
                         />
                         <select
                           name="gender"
                           defaultValue={s.gender}
-                          className="rounded-[4px] border border-transparent bg-transparent px-1 py-1 text-[12px] text-body hover:border-line focus:border-brand focus:outline-none"
+                          className="rounded-btn border border-transparent bg-transparent transition-colors px-1 py-1 text-[12px] text-body hover:border-line focus:border-brand focus:outline-none"
                         >
                           <option value="M">男</option>
                           <option value="F">女</option>
@@ -249,7 +244,7 @@ export default async function ManagePage({
                         <select
                           name="grade"
                           defaultValue={s.grade}
-                          className="rounded-[4px] border border-transparent bg-transparent px-1 py-1 text-[12px] text-body hover:border-line focus:border-brand focus:outline-none"
+                          className="rounded-btn border border-transparent bg-transparent transition-colors px-1 py-1 text-[12px] text-body hover:border-line focus:border-brand focus:outline-none"
                         >
                           {(Object.keys(GRADE_LABEL) as Array<keyof typeof GRADE_LABEL>).map((g) => (
                             <option key={g} value={g}>
@@ -257,7 +252,7 @@ export default async function ManagePage({
                             </option>
                           ))}
                         </select>
-                        <button type="submit" className="shrink-0 text-[11px] font-semibold text-brand">
+                        <button type="submit" className="shrink-0 rounded-btn px-1.5 py-0.5 text-[11px] font-semibold text-brand transition-colors hover:bg-brand-soft">
                           保存
                         </button>
                       </form>
@@ -277,14 +272,14 @@ export default async function ManagePage({
                               <select
                                 name="toClassId"
                                 defaultValue=""
-                                className="max-w-[110px] rounded-[4px] border border-line bg-well px-1 py-1 text-[11px] text-body"
+                                className="max-w-[110px] rounded-btn border border-line bg-well px-1.5 py-1 text-[11px] text-body transition-colors hover:border-line-strong focus:border-brand focus:outline-none"
                               >
                                 <option value="">转班到…</option>
                                 {otherClasses.map((o) => (
                                   <option key={o.id} value={o.id}>{o.name}</option>
                                 ))}
                               </select>
-                              <button type="submit" className="text-[11px] font-semibold text-brand">
+                              <button type="submit" className="rounded-btn px-1.5 py-0.5 text-[11px] font-semibold text-brand transition-colors hover:bg-brand-soft">
                                 转
                               </button>
                             </form>
@@ -299,7 +294,7 @@ export default async function ManagePage({
                         </div>
                       ) : (
                         <div className="text-right">
-                          <span className="text-[11px] text-slate-400">有成绩</span>
+                          <span className="tag border-line bg-well text-sub">有成绩</span>
                         </div>
                       )}
                     </td>

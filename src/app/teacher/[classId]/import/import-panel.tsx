@@ -40,14 +40,15 @@ export function ImportPanel({
   return (
     <div className="max-w-3xl space-y-4">
       {/* 页签 */}
-      <div className="flex gap-1.5">
+      <div className="inline-flex gap-1 rounded-btn border border-line bg-well p-1">
         <button
           type="button"
           onClick={() => setTab("students")}
-          className={`rounded-btn border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
+          aria-pressed={tab === "students"}
+          className={`rounded-[7px] px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
             tab === "students"
-              ? "border-brand bg-brand-soft text-brand-dark"
-              : "border-line bg-card text-sub hover:text-ink"
+              ? "bg-card text-ink shadow-card ring-1 ring-brand-line"
+              : "text-sub hover:text-ink"
           }`}
         >
           学生名单
@@ -55,10 +56,11 @@ export function ImportPanel({
         <button
           type="button"
           onClick={() => setTab("scores")}
-          className={`rounded-btn border px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
+          aria-pressed={tab === "scores"}
+          className={`rounded-[7px] px-3.5 py-1.5 text-[12.5px] font-semibold transition-colors ${
             tab === "scores"
-              ? "border-brand bg-brand-soft text-brand-dark"
-              : "border-line bg-card text-sub hover:text-ink"
+              ? "bg-card text-ink shadow-card ring-1 ring-brand-line"
+              : "text-sub hover:text-ink"
           }`}
         >
           成绩数据
@@ -69,8 +71,8 @@ export function ImportPanel({
       {tab === "students" && (
         <div className="card overflow-hidden">
           <div className="border-b border-line px-5 py-3.5">
-            <h2 className="text-[14px] font-bold text-ink">导入学生名单</h2>
-            <p className="mt-0.5 text-[11.5px] text-sub">
+            <h2 className="display text-[15px]">导入学生名单</h2>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-sub">
               当前 {className} 共 {studentCount} 人。导入后系统自动创建登录账号，
               账号为学号，初始密码为学号后六位。
             </p>
@@ -112,15 +114,15 @@ export function ImportPanel({
       {tab === "scores" && (
         <div className="card overflow-hidden">
           <div className="border-b border-line px-5 py-3.5">
-            <h2 className="text-[14px] font-bold text-ink">导入成绩数据</h2>
-            <p className="mt-0.5 text-[11.5px] text-sub">
+            <h2 className="display text-[15px]">导入成绩数据</h2>
+            <p className="mt-1 text-[11.5px] leading-relaxed text-sub">
               导入到选定批次。已存在的成绩会被覆盖，留空的单元格不会写入。
             </p>
           </div>
 
           <div className="space-y-4 px-5 py-4">
             {batches.length === 0 ? (
-              <p className="rounded-btn border border-grade-line-pass bg-grade-soft-pass px-3 py-2 text-[12px] text-grade-pass">
+              <p className="notice-warn">
                 还没有测试批次，请先到「成绩录入」页创建一个批次。
               </p>
             ) : (
@@ -194,9 +196,9 @@ function Step({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-btn border border-line bg-canvas px-3.5 py-3">
+    <div className="rounded-btn border border-line bg-well/70 px-3.5 py-3">
       <div className="mb-2 flex items-center gap-2">
-        <span className="flex h-[18px] w-[18px] items-center justify-center rounded-full bg-brand text-[10px] font-bold text-white">
+        <span className="num flex h-5 w-5 items-center justify-center rounded-full border border-brand-line bg-brand-soft text-[12px] text-brand">
           {n}
         </span>
         <span className="text-[12.5px] font-bold text-ink">{title}</span>
@@ -209,9 +211,16 @@ function Step({
 function ReportView({ report }: { report: ImportReport }) {
   if (report.fatal) {
     return (
-      <div className="rounded-card border border-grade-line-fail bg-grade-soft-fail px-4 py-3">
-        <p className="text-[12.5px] font-bold text-grade-fail">导入失败</p>
-        <p className="mt-1 text-[12px] text-body">{report.fatal}</p>
+      <div role="alert" className="notice-err rounded-card px-4 py-3">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+          strokeLinecap="round" strokeLinejoin="round" className="mt-[2px] shrink-0" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7.5v5.5M12 16.5v.01" />
+        </svg>
+        <div>
+          <p className="text-[12.5px] font-bold text-grade-fail">导入失败</p>
+          <p className="mt-1 text-[12px] font-normal text-body">{report.fatal}</p>
+        </div>
       </div>
     );
   }
@@ -228,8 +237,8 @@ function ReportView({ report }: { report: ImportReport }) {
           {success ? "导入完成" : "没有导入任何数据"}
         </p>
         <p className="mt-1 text-[11.5px] text-body">
-          共 {report.total} 行 · 成功 <b className="text-ink">{report.imported}</b> 行 · 跳过{" "}
-          <b className="text-ink">{report.skipped}</b> 行
+          共 {report.total} 行 · 成功 <b className="num text-[13px] font-normal text-ink">{report.imported}</b> 行 · 跳过{" "}
+          <b className="num text-[13px] font-normal text-ink">{report.skipped}</b> 行
           {report.errors.length > 0 && ` · 有问题 ${report.errors.length} 行`}
         </p>
       </div>
@@ -254,7 +263,7 @@ function ReportView({ report }: { report: ImportReport }) {
             <table className="w-full">
               <tbody>
                 {report.errors.slice(0, 100).map((e, i) => (
-                  <tr key={i} className="border-t border-line first:border-t-0">
+                  <tr key={i} className="border-t border-line first:border-t-0 even:bg-well/40">
                     <td className="w-16 py-1.5 text-[11px] tabular text-sub">第 {e.row} 行</td>
                     <td className="py-1.5 text-[11.5px] text-body">{e.message}</td>
                   </tr>

@@ -395,7 +395,7 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
    * 小窗就白开了。16:9 的摄像头放进 4:3 只是上下留一点边，影响小得多。
    */
   const pipCls =
-    "absolute right-3 top-16 z-20 w-[26%] max-w-[240px] aspect-[4/3] cursor-pointer overflow-hidden rounded-xl border border-white/25 shadow-2xl";
+    "absolute right-3 top-16 z-20 w-[26%] max-w-[240px] aspect-[4/3] cursor-pointer overflow-hidden rounded-card border border-white/20 shadow-[0_18px_40px_-12px_rgb(0_0_0/0.8),0_0_0_1px_rgb(var(--c-glow)/0.18)] ring-1 ring-inset ring-white/5 transition-[border-color,box-shadow] duration-300 hover:border-brand/60 hover:shadow-[0_18px_40px_-12px_rgb(0_0_0/0.8),0_0_24px_-4px_rgb(var(--c-glow)/0.6)]";
 
   return (
     <div ref={ref} className={shell}>
@@ -405,7 +405,7 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
           <a href="/me/aerobics" className={stageBtnGhost}>
             ← 返回
           </a>
-          <span className="max-w-[46vw] truncate rounded-full bg-black/50 px-2.5 py-1 text-[12px] font-semibold text-white/90 backdrop-blur-sm">
+          <span className="max-w-[46vw] truncate rounded-full border border-white/10 bg-black/45 px-3 py-1 text-[12px] font-semibold text-white/90 backdrop-blur-md">
             {routine.name}
           </span>
         </div>
@@ -440,19 +440,24 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
             overlay={
               <>
                 {phase === "countdown" && (
-                  <div className="absolute inset-0 flex items-center justify-center bg-black/45">
-                    <span className="num text-[96px] font-bold text-white">{countdown}</span>
+                  <div className="absolute inset-0 flex items-center justify-center bg-[radial-gradient(closest-side,rgb(var(--c-glow)/0.22),rgb(0_0_0/0.5))]">
+                    <span
+                      key={countdown}
+                      className="num text-[120px] leading-none text-white [text-shadow:0_0_40px_rgb(var(--c-glow)/0.8)] motion-safe:animate-[rise_0.45s_var(--ease-out)]"
+                    >
+                      {countdown}
+                    </span>
                   </div>
                 )}
                 {phase === "arming" && (
                   <div className="absolute inset-0 flex items-center justify-center bg-black/45">
-                    <span className="text-[15px] font-semibold text-white">
+                    <span className="rounded-full border border-white/15 bg-black/40 px-4 py-2 text-[15px] font-semibold text-white backdrop-blur-md">
                       站到画面中央，全身入镜
                     </span>
                   </div>
                 )}
                 {phase === "scoring" && (
-                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60">
+                  <div className="absolute inset-0 flex flex-col items-center justify-center gap-2 bg-black/60 backdrop-blur-[2px]">
                     <span className="text-[15px] font-semibold text-white">正在分析整段动作…</span>
                     <span className="text-[11.5px] text-white/70">需要几秒，请勿关闭页面</span>
                   </div>
@@ -461,7 +466,7 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
             }
           />
           {showReferenceMain && (
-            <span className="pointer-events-none absolute bottom-1.5 left-2 rounded-[3px] bg-black/60 px-1.5 py-[1px] text-[10px] font-bold text-white">
+            <span className="pointer-events-none absolute bottom-1.5 left-2 rounded-full bg-black/60 px-2 py-[2px] text-[10px] font-bold text-white backdrop-blur-sm">
               你（点击放大）
             </span>
           )}
@@ -484,14 +489,14 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
               background="rgba(9, 14, 26, 1)"
             />
           ) : (
-            <div className="flex h-full w-full items-center justify-center bg-[#0b1220]">
+            <div className="flex h-full w-full items-center justify-center bg-[rgb(9_14_26)] bg-[radial-gradient(closest-side,rgb(var(--c-glow)/0.12),transparent)]">
               <span className="px-2 text-center text-[11px] text-white/55">
                 {templateLoading ? "正在加载标准动作…" : "标准动作还没加载出来"}
               </span>
             </div>
           )}
           {!showReferenceMain && (
-            <span className="pointer-events-none absolute bottom-1.5 left-2 rounded-[3px] bg-black/60 px-1.5 py-[1px] text-[10px] font-bold text-white">
+            <span className="pointer-events-none absolute bottom-1.5 left-2 rounded-full bg-black/60 px-2 py-[2px] text-[10px] font-bold text-white backdrop-blur-sm">
               标准动作（点击放大）
             </span>
           )}
@@ -506,7 +511,7 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
 
         {error && (
           <div className="absolute inset-x-0 bottom-24 z-20 flex justify-center px-4">
-            <p className="max-w-[560px] rounded-full bg-grade-fail/90 px-4 py-2 text-[12.5px] font-medium text-white shadow-lg">
+            <p className="max-w-[560px] rounded-card border border-white/15 bg-grade-fail/90 px-4 py-2 text-[12.5px] font-medium text-white shadow-[0_10px_30px_-8px_rgb(var(--c-fail)/0.7)] backdrop-blur-md">
               {error}
             </p>
           </div>
@@ -522,13 +527,13 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
                 {currentSegment?.name ?? "—"}
                 <span className="ml-1.5 text-[11px] text-white/50">（按时间推算）</span>
               </span>
-              <span className="num">
+              <span className="num text-[15px] text-white">
                 {formatClock(elapsed)} / {formatClock(routine.durationMs)}
               </span>
             </div>
-            <div className="h-1.5 overflow-hidden rounded-full bg-white/20">
+            <div className="h-1.5 rounded-full bg-white/15 ring-1 ring-inset ring-white/10">
               <div
-                className="h-full rounded-full bg-brand transition-[width] duration-200"
+                className="h-full rounded-full bg-gradient-to-r from-brand-dark to-brand shadow-[0_0_12px_rgb(var(--c-glow)/0.8)] transition-[width] duration-200"
                 style={{ width: `${progress * 100}%` }}
               />
             </div>
@@ -568,7 +573,7 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
               </button>
             </>
           ) : phase === "loading" ? (
-            <span className="rounded-full bg-black/50 px-4 py-2 text-[12.5px] text-white/80">
+            <span className="rounded-full border border-white/10 bg-black/50 px-4 py-2 text-[12.5px] text-white/80 backdrop-blur-md">
               正在加载标准动作模板…
             </span>
           ) : running ? (

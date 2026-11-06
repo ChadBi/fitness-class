@@ -434,10 +434,10 @@ export function PoseStage({
 
       {hud && modelReady && !error && cameraOn && (
         <div className="pointer-events-none absolute left-3 top-3 flex flex-col gap-1">
-          <span className="rounded-[3px] bg-black/55 px-1.5 py-[2px] text-[11px] font-bold text-white">
+          <span className="num rounded-full bg-black/55 px-2 py-[2px] text-[12px] text-white backdrop-blur-sm">
             {delegate}
           </span>
-          <span className="rounded-[3px] bg-black/55 px-1.5 py-[2px] text-[11px] font-bold text-white">
+          <span className="num rounded-full bg-black/55 px-2 py-[2px] text-[12px] text-white backdrop-blur-sm">
             {visiblePoints}/33 点
           </span>
         </div>

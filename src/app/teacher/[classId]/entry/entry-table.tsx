@@ -338,7 +338,7 @@ export function EntryTable({
           <select
             value={batchId}
             onChange={(e) => void switchBatch(e.target.value)}
-            className="rounded-btn border border-line bg-card px-2.5 py-1.5 text-[12.5px] font-semibold text-ink focus:border-brand focus:outline-none"
+            className="rounded-btn border border-line bg-card px-2.5 py-1.5 text-[12.5px] font-semibold text-ink transition-colors hover:border-line-strong focus:border-brand focus:outline-none focus:ring-4 focus:ring-brand/15"
           >
             {batches.map((b) => (
               <option key={b.id} value={b.id}>
@@ -347,8 +347,8 @@ export function EntryTable({
             ))}
           </select>
           <span className="rounded-btn border border-line bg-card px-2.5 py-1.5 text-[12px] text-sub">
-            已填 <b className="tabular text-ink">{progress.filled}</b>
-            <span className="text-slate-400"> / {progress.need}</span>
+            已填 <b className="num text-[14px] font-normal text-ink">{progress.filled}</b>
+            <span className="text-sub"> / {progress.need}</span>
           </span>
         </div>
 
@@ -381,13 +381,13 @@ export function EntryTable({
           <thead className="sticky top-0 z-20">
             <tr>
               <th
-                className="sticky left-0 z-30 bg-canvas px-3 py-2.5 text-left text-[11px] font-bold text-ink"
+                className="sticky left-0 z-30 border-b border-line bg-well px-3 py-2.5 text-left text-[11px] font-bold text-ink"
                 style={{ minWidth: 88 }}
               >
                 学号
               </th>
               <th
-                className="sticky left-[88px] z-30 bg-canvas px-2 py-2.5 text-left text-[11px] font-bold text-ink"
+                className="sticky left-[88px] z-30 border-b border-line bg-well px-2 py-2.5 text-left text-[11px] font-bold text-ink"
                 style={{ minWidth: 66 }}
               >
                 姓名
@@ -395,7 +395,7 @@ export function EntryTable({
               {COLS.map((c) => (
                 <th
                   key={c.key}
-                  className="border-l border-line bg-canvas px-1 py-2 text-center text-[10.5px] font-bold text-ink"
+                  className="border-b border-l border-line bg-well px-1 py-2 text-center text-[10.5px] font-bold text-ink"
                   style={{ minWidth: c.w }}
                 >
                   <div className="leading-tight">{c.label}</div>
@@ -404,13 +404,13 @@ export function EntryTable({
                   </div>
                 </th>
               ))}
-              <th className="border-l border-line bg-canvas px-2 py-2.5 text-center text-[10.5px] font-bold text-ink" style={{ minWidth: 56 }}>
+              <th className="border-b border-l border-line bg-well px-2 py-2.5 text-center text-[10.5px] font-bold text-ink" style={{ minWidth: 56 }}>
                 总分
               </th>
-              <th className="bg-canvas px-2 py-2.5 text-center text-[10.5px] font-bold text-ink" style={{ minWidth: 68 }}>
+              <th className="border-b border-line bg-well px-2 py-2.5 text-center text-[10.5px] font-bold text-ink" style={{ minWidth: 68 }}>
                 等级
               </th>
-              <th className="bg-canvas px-2 py-2.5 text-center text-[10.5px] font-bold text-ink" style={{ minWidth: 52 }}>
+              <th className="border-b border-line bg-well px-2 py-2.5 text-center text-[10.5px] font-bold text-ink" style={{ minWidth: 52 }}>
                 免测
               </th>
             </tr>
@@ -422,21 +422,21 @@ export function EntryTable({
               const c = computed[s.id];
               const exempt = st?.isExempt;
               return (
-                <tr key={s.id} className={exempt ? "bg-canvas/70" : "hover:bg-canvas"}>
+                <tr key={s.id} className={`group ${exempt ? "bg-well/70" : "hover:bg-brand/[0.045]"}`}>
                   <td
                     className={`sticky left-0 z-10 border-t border-line px-3 py-1 text-[11.5px] tabular ${
-                      exempt ? "bg-canvas/70 text-slate-400" : "bg-card text-sub"
+                      exempt ? "bg-well text-sub/70" : "bg-card text-sub group-hover:bg-elev"
                     }`}
                   >
                     {s.studentNo}
                   </td>
                   <td
                     className={`sticky left-[88px] z-10 border-t border-line px-2 py-1 text-[12.5px] font-medium ${
-                      exempt ? "bg-canvas/70 text-slate-400" : "bg-card text-ink"
+                      exempt ? "bg-well text-sub/70" : "bg-card text-ink group-hover:bg-elev"
                     }`}
                   >
                     {s.name}
-                    <span className="ml-1 text-[9.5px] text-slate-400">
+                    <span className="ml-1 text-[9.5px] text-sub">
                       {s.gender === "M" ? "男" : "女"}
                     </span>
                   </td>
@@ -447,7 +447,7 @@ export function EntryTable({
                       return (
                         <td
                           key={col.key}
-                          className="border-l border-t border-line bg-canvas/40 px-1 py-1 text-center text-[11px] text-slate-400"
+                          className="border-l border-t border-line bg-well/50 px-1 py-1 text-center text-[11px] text-line-strong"
                         >
                           —
                         </td>
@@ -477,8 +477,8 @@ export function EntryTable({
                           onKeyDown={(e) => onKeyDown(e, ri, ci)}
                           inputMode={col.time ? "text" : "decimal"}
                           placeholder={col.time ? "3'42\"" : ""}
-                          className="tabular w-full rounded-[6px] border border-transparent bg-transparent px-1.5 py-1
-                                     text-center text-[12.5px] text-ink placeholder:text-slate-400
+                          className="tabular w-full rounded-btn border border-transparent bg-transparent px-1.5 py-1
+                                     text-center text-[12.5px] text-ink placeholder:text-sub/50 transition-colors
                                      hover:border-line focus:border-brand focus:bg-card focus:outline-none
                                      focus:ring-2 focus:ring-brand/15 disabled:cursor-not-allowed disabled:bg-transparent"
                         />
@@ -488,18 +488,18 @@ export function EntryTable({
 
                   <td className="border-l border-t border-line px-2 py-1 text-center">
                     <span
-                      className={`tabular text-[13px] font-extrabold ${gradeTextClass(c?.grade)}`}
+                      className={`num text-[14.5px] ${gradeTextClass(c?.grade)}`}
                     >
                       {exempt ? "—" : c?.total != null ? c.total.toFixed(1) : "—"}
                     </span>
                   </td>
                   <td className="border-t border-line px-1 py-1 text-center">
                     {exempt ? (
-                      <span className="tag border-line bg-canvas text-sub">免测</span>
+                      <span className="tag border-line bg-well text-sub">免测</span>
                     ) : c?.grade ? (
                       <span className={`tag ${gradeBadgeClass(c.grade)}`}>{c.grade}</span>
                     ) : (
-                      <span className="text-[11px] text-slate-400">—</span>
+                      <span className="text-[11px] text-sub">—</span>
                     )}
                   </td>
                   <td className="border-t border-line px-2 py-1 text-center">
@@ -507,7 +507,7 @@ export function EntryTable({
                       type="checkbox"
                       checked={!!exempt}
                       onChange={(e) => toggleExempt(s.id, e.target.checked)}
-                      className="h-3.5 w-3.5 cursor-pointer accent-[#4C8DFF]"
+                      className="h-3.5 w-3.5 cursor-pointer accent-brand"
                       title="勾选后该生不计入均分"
                     />
                   </td>
@@ -519,8 +519,8 @@ export function EntryTable({
       </div>
 
       <p className="mt-3 text-[11px] leading-relaxed text-sub">
-        <b className="text-ink">Enter</b> 跳到下一行同一列，到列末自动换到下一列顶部（按项目纵向录最快）；
-        <b className="text-ink">Shift+Enter</b> 返回上一格。分数实时计算，停止输入 1.2 秒后自动保存。
+        <kbd className="rounded-[5px] border border-line-strong bg-well px-1 py-px font-sans text-[10.5px] font-semibold text-ink">Enter</kbd> 跳到下一行同一列，到列末自动换到下一列顶部（按项目纵向录最快）；
+        <kbd className="rounded-[5px] border border-line-strong bg-well px-1 py-px font-sans text-[10.5px] font-semibold text-ink">Shift+Enter</kbd> 返回上一格。分数实时计算，停止输入 1.2 秒后自动保存。
         勾选「免测」的学生不计入班级均分。
       </p>
     </div>

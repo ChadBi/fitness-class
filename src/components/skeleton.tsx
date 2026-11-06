@@ -10,26 +10,39 @@ export function Sk({ className = "" }: { className?: string }) {
   return <div className={`sk ${className}`} />;
 }
 
-/** 指标卡骨架，与 StatCard 同高 */
+/**
+ * 指标条骨架：与 StatStrip 同一套网格与分隔线，
+ * 每格 px-5 py-4、数字位 34px 高，加载完成时不跳动。
+ */
 export function SkStats({ n = 4 }: { n?: number }) {
   return (
-    <div className="mb-6 grid grid-cols-2 gap-3 lg:grid-cols-4">
+    <div
+      className={`card mb-6 grid overflow-hidden divide-y divide-line sm:grid-cols-2 md:divide-y-0 ${
+        n >= 4 ? "md:grid-cols-4" : "md:grid-cols-3"
+      }`}
+    >
       {Array.from({ length: n }).map((_, i) => (
-        <div key={i} className="card px-4 py-3.5">
-          <Sk className="h-2.5 w-14" />
-          <Sk className="mt-2.5 h-6 w-20" />
-          <Sk className="mt-2 h-2 w-24" />
+        <div
+          key={i}
+          className={`relative px-5 py-4 ${i > 0 ? "md:border-l md:border-line" : ""} ${
+            i % 2 === 1 ? "sm:border-l sm:border-line" : ""
+          }`}
+        >
+          <span className="absolute inset-x-0 top-0 h-[2px] bg-gradient-to-r from-brand/30 to-transparent" />
+          <Sk className="mt-[3px] h-2.5 w-14" />
+          <Sk className="mt-3 h-[34px] w-24" />
+          <Sk className="mt-2 h-2 w-20" />
         </div>
       ))}
     </div>
   );
 }
 
-/** 表格骨架 */
+/** 表格骨架：表头与 .th 同底色、同内边距 */
 export function SkTable({ rows = 6, cols = 5 }: { rows?: number; cols?: number }) {
   return (
     <div className="card overflow-hidden">
-      <div className="flex gap-4 bg-canvas px-3 py-2.5">
+      <div className="flex gap-4 bg-well px-3 py-[13px]">
         {Array.from({ length: cols }).map((_, i) => (
           <Sk key={i} className="h-2.5 flex-1" />
         ))}

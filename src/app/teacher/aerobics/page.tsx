@@ -106,7 +106,7 @@ export default async function TeacherAerobicsPage() {
         title="标准动作模板"
         desc="模板来自教师录制，不是预置数据"
         action={
-          <Link href="/teacher/aerobics/record" className="text-[12px] text-brand hover:underline">
+          <Link href="/teacher/aerobics/record" className="text-[12px] font-semibold text-brand hover:underline">
             录制新套路
           </Link>
         }
@@ -137,7 +137,7 @@ export default async function TeacherAerobicsPage() {
               {routines.map((r) => {
                 const segCount = Array.isArray(r.segments) ? r.segments.length : 0;
                 return (
-                  <tr key={r.id}>
+                  <tr key={r.id} className="even:bg-well/40">
                     <td className="td">
                       <Link href={`/teacher/aerobics/${r.id}`} className="font-semibold text-ink hover:text-brand">
                         {r.name}
@@ -179,15 +179,15 @@ export default async function TeacherAerobicsPage() {
             </thead>
             <tbody>
               {sessions.map((s) => (
-                <tr key={s.id}>
+                <tr key={s.id} className="even:bg-well/40">
                   <td className="td num text-sub">{fmtDate(s.createdAt)}</td>
                   <td className="td text-ink">
                     {s.student.name}
-                    <span className="ml-1.5 text-[11px] text-sub">{s.student.studentNo}</span>
+                    <span className="tabular ml-1.5 text-[11px] text-sub">{s.student.studentNo}</span>
                   </td>
                   <td className="td text-sub">{s.student.class.name}</td>
                   <td className="td text-body">{s.routine.name}</td>
-                  <td className="td num font-bold">
+                  <td className="td num text-[14px] text-ink">
                     {s.totalScore === null ? (
                       <span className="text-sub">未评分</span>
                     ) : (
@@ -198,7 +198,7 @@ export default async function TeacherAerobicsPage() {
                     {s.totalScore === null ? (
                       <span className="text-sub">—</span>
                     ) : (
-                      <span className="tag border-line text-body">
+                      <span className="tag border-line bg-well text-body">
                         {experimentalBand(s.totalScore)}
                       </span>
                     )}
@@ -211,8 +211,15 @@ export default async function TeacherAerobicsPage() {
         </div>
       )}
 
-      <p className="mt-4 rounded-btn border border-line bg-well px-3 py-2 text-[11.5px] leading-relaxed text-sub">
-        {EXPERIMENTAL_NOTICE} 分数由学生浏览器计算，教师可据此观察训练情况，但不应直接作为课程成绩录入。
+      <p className="notice mt-4 border-line bg-well text-[11.5px] font-normal leading-relaxed text-sub">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
+          strokeLinecap="round" strokeLinejoin="round" className="mt-[3px] shrink-0" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 11v5M12 7.5v.01" />
+        </svg>
+        <span>
+          {EXPERIMENTAL_NOTICE} 分数由学生浏览器计算，教师可据此观察训练情况，但不应直接作为课程成绩录入。
+        </span>
       </p>
     </AppShell>
   );

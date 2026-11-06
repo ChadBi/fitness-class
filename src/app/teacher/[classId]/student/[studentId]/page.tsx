@@ -114,30 +114,38 @@ export default async function StudentDetail({
         <Link href="/teacher" className="hover:text-ink">
           我的班级
         </Link>
-        <span className="text-slate-400">/</span>
+        <span className="text-line-strong">/</span>
         <Link href={`/teacher/${classId}`} className="hover:text-ink">
           {cls?.name}
         </Link>
-        <span className="text-slate-400">/</span>
+        <span className="text-line-strong">/</span>
         <span className="font-semibold text-ink">{student.name}</span>
       </div>
 
       {/* 学生概览 */}
-      <div className="card mb-4 overflow-hidden">
-        <div className="flex flex-wrap items-end justify-between gap-4 px-5 py-4">
+      <div className="card relative mb-4 overflow-hidden">
+        {/* 背后一团很淡的主色光，只在概览卡里出现，突出「这个人」 */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-16 -top-24 h-56 w-72 rounded-full bg-glow/10 blur-3xl print:hidden"
+        />
+        <div className="relative flex flex-wrap items-end justify-between gap-4 px-5 py-4">
           <div>
-            <div className="flex items-center gap-2">
-              <h2 className="text-[17px] font-bold text-ink">{student.name}</h2>
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+              <h2 className="display-brand text-[24px] leading-none">{student.name}</h2>
               <span className="text-[11.5px] text-sub">
-                {student.studentNo} · {student.gender === "M" ? "男" : "女"} ·{" "}
+                <span className="tabular">{student.studentNo}</span> · {student.gender === "M" ? "男" : "女"} ·{" "}
                 {GRADE_LABEL[student.grade]}
               </span>
             </div>
-            <p className="mt-1 text-[11.5px] text-sub">{batch.name}</p>
+            <p className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-line bg-well px-2 py-0.5 text-[11px] text-sub">
+              <span className="h-1.5 w-1.5 rounded-full bg-brand" aria-hidden="true" />
+              {batch.name}
+            </p>
           </div>
           <div className="flex items-end gap-4">
             <div>
-              <div className="text-[10.5px] text-sub">总分</div>
+              <div className="eyebrow">总分</div>
               <div className="flex items-baseline gap-1.5">
                 <span
                   className={`num text-[40px] leading-none ${gradeTextClass(result?.grade)}`}
@@ -170,13 +178,13 @@ export default async function StudentDetail({
                   ? Number(r.raw).toFixed(1)
                   : String(r.raw);
               return (
-                <div key={r.code} className="border-b border-line px-3 py-2.5">
+                <div key={r.code} className="border-b border-line px-3 py-2.5 transition-colors hover:bg-brand/[0.03]">
                   <div className="truncate text-[10.5px] text-sub">{r.name}</div>
-                  <div className="tabular mt-0.5 text-[13px] font-semibold text-ink">
-                    {display}
+                  <div className="mt-1 flex items-baseline">
+                    <span className="num text-[16px] leading-none text-ink">{display}</span>
                     {r.score != null && (
                       <span
-                        className={`ml-1 text-[10.5px] font-bold ${
+                        className={`num ml-1.5 text-[11.5px] leading-none ${
                           r.score >= 80
                             ? "text-grade-good"
                             : r.score >= 60
@@ -201,8 +209,8 @@ export default async function StudentDetail({
             <div className="card px-4 pb-2 pt-3.5">
               <div className="mb-1 flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h2 className="text-[14px] font-bold text-ink">体质画像</h2>
-                  <p className="mt-0.5 text-[11.5px] text-sub">各项得分，虚线为同性别班级均值</p>
+                  <h2 className="display text-[15px]">体质画像</h2>
+                  <p className="mt-1 text-[11.5px] text-sub">各项得分，虚线为同性别班级均值</p>
                 </div>
               </div>
               <RadarChart
@@ -211,13 +219,13 @@ export default async function StudentDetail({
                   {
                     label: "本人",
                     values: rows.map((r) => r.score),
-                    color: "#4C8DFF",
+                    color: "rgb(var(--c-glow))",
                     primary: true,
                   },
                   {
                     label: "班级均值",
                     values: rows.map((r) => classAvg[r.code] ?? null),
-                    color: "#6C7C95",
+                    color: "rgb(var(--c-s400))",
                     dashed: true,
                   },
                 ]}
@@ -228,15 +236,15 @@ export default async function StudentDetail({
 
           {hasTrend && (
             <div className="card px-4 pb-2 pt-3.5">
-              <h2 className="text-[14px] font-bold text-ink">历次总分</h2>
-              <p className="mt-0.5 text-[11.5px] text-sub">
+              <h2 className="display text-[15px]">历次总分</h2>
+              <p className="mt-1 text-[11.5px] text-sub">
                 共 {historyPoints.length} 次体测 · 虚线为达标线 60 / 评优线 80
               </p>
               <LineChart
                 points={history.map((h) => ({ label: h.label, value: h.value }))}
                 refs={[
-                  { value: 80, label: "评优", color: "#4C8DFF" },
-                  { value: 60, label: "达标", color: "#D97706" },
+                  { value: 80, label: "评优", color: "rgb(var(--c-glow))" },
+                  { value: 60, label: "达标", color: "rgb(var(--c-pass))" },
                 ]}
               />
             </div>
