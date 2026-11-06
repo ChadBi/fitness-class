@@ -41,7 +41,8 @@ export const createRoutineSchema = z
     description: z.string().trim().max(300).optional(),
     level: z.string().trim().max(20).default("LEVEL_1"),
     sampleFps: finite(1, 30),
-    frameCount: z.number().int().min(10).max(20000),
+    // 15 分钟 × 30Hz = 27000 帧
+    frameCount: z.number().int().min(10).max(30000),
     durationMs: z.number().int().min(2000).max(900000),
     meta: templateMetaSchema,
     segments: z.array(segmentSchema).max(60).default([]),

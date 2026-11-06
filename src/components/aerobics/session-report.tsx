@@ -10,12 +10,13 @@
  *  3. 显著标注「试验性」，与国标成绩彻底分开，避免被当成体测分数。
  */
 
+import { useState } from "react";
 import { LineChart } from "@/components/charts/line";
 import { RadarChart } from "@/components/charts/radar";
 import { JOINT_MAP } from "@/lib/pose/angles";
 import { DIMENSION_KEYS, DIMENSION_LABELS, experimentalBand } from "@/lib/pose/scoring-config";
 import { formatClock } from "@/lib/pose/live";
-import type { ScoreResult } from "@/lib/pose/types";
+import type { ScoreResult, SegmentScore } from "@/lib/pose/types";
 import { EXPERIMENTAL_NOTICE } from "@/lib/pose/config";
 
 export interface SessionReportProps {
@@ -195,6 +196,7 @@ export function SessionReport({
           <div className="eyebrow border-b border-line px-4 py-3">
             逐段得分
           </div>
+          <SegmentTimeline segments={result.segments} />
           <div className="overflow-x-auto">
           <table className="w-full min-w-[440px]">
             <thead>
@@ -212,15 +214,7 @@ export function SessionReport({
                   <td className="td num text-sub">
                     {formatClock(s.startMs)}–{formatClock(s.endMs)}
                   </td>
-                  <td
-                    className={`td num text-[15px] ${
-                      s.score >= 80
-                        ? "text-grade-excellent"
-                        : s.score >= 60
-                          ? "text-grade-pass"
-                          : "text-grade-fail"
-                    }`}
-                  >
+                  <td className={`td num text-[15px] ${segTone(s.score).text}`}>
                     {s.score.toFixed(1)}
                   </td>
                   <td className="td">
@@ -303,6 +297,105 @@ export function SessionReport({
           </>
         )}
       </div>
+    </div>
+  );
+}
+
+/**
+ * 段得分的语义色（≥85 / ≥70 / ≥60 / <60）。类名必须是字面量，Tailwind 才扫得到。
+ * 只配色不配「优秀 / 及格」字样：这是试验性训练分，不能和国标等级混淆。
+ */
+function segTone(score: number): { text: string; bar: string } {
+  if (score >= 85) return { text: "text-grade-excellent", bar: "bg-grade-excellent" };
+  if (score >= 70) return { text: "text-grade-good", bar: "bg-grade-good" };
+  if (score >= 60) return { text: "text-grade-pass", bar: "bg-grade-pass" };
+  return { text: "text-grade-fail", bar: "bg-grade-fail" };
+}
+
+const TONE_LEGEND = [
+  { label: "≥85", bar: "bg-grade-excellent" },
+  { label: "≥70", bar: "bg-grade-good" },
+  { label: "≥60", bar: "bg-grade-pass" },
+  { label: "<60", bar: "bg-grade-fail" },
+];
+
+/**
+ * 逐段得分时间轴：每段宽度按时长比例，颜色按得分。
+ * 悬停 / 键盘聚焦 / 轻点某段时，下方读数显示该段；否则默认显示得分最低的一段，
+ * 学生第一眼就能看到「哪一段最该练」。颜色之外还有文字读数，黑白打印也能读。
+ */
+function SegmentTimeline({ segments }: { segments: SegmentScore[] }) {
+  const [active, setActive] = useState<number | null>(null);
+
+  const start = segments[0]?.startMs ?? 0;
+  const end = segments[segments.length - 1]?.endMs ?? start;
+  let weakest = 0;
+  segments.forEach((s, i) => {
+    if (s.score < segments[weakest].score) weakest = i;
+  });
+  const shown = active ?? weakest;
+  const cur = segments[shown];
+  const curTone = segTone(cur.score);
+
+  return (
+    <div className="border-b border-line px-4 pb-3.5 pt-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-[12px] font-semibold text-ink">逐段得分时间轴</span>
+        <span className="flex items-center gap-2.5 text-[10.5px] text-sub" aria-hidden="true">
+          {TONE_LEGEND.map((l) => (
+            <span key={l.label} className="inline-flex items-center gap-1">
+              <span className={`h-2 w-2 rounded-[2px] ${l.bar}`} />
+              <span className="num">{l.label}</span>
+            </span>
+          ))}
+        </span>
+      </div>
+
+      <ol
+        className="mt-2.5 flex h-7 gap-[3px]"
+        aria-label="逐段得分时间轴"
+        onMouseLeave={() => setActive(null)}
+      >
+        {segments.map((s, i) => {
+          const tone = segTone(s.score);
+          const span = Math.max(1, s.endMs - s.startMs);
+          const dim = active !== null && active !== i;
+          return (
+            <li
+              key={`${s.name}-${i}`}
+              tabIndex={0}
+              title={`${s.name} · ${s.score.toFixed(1)} 分`}
+              aria-label={`${s.name}，${formatClock(s.startMs)} 至 ${formatClock(s.endMs)}，${s.score.toFixed(1)} 分`}
+              onMouseEnter={() => setActive(i)}
+              onFocus={() => setActive(i)}
+              onBlur={() => setActive(null)}
+              onClick={() => setActive(i)}
+              style={{ flexGrow: span, flexBasis: 0 }}
+              className={`min-w-[6px] cursor-default rounded-[4px] outline-none transition-[opacity,transform] duration-200 ease-out first:rounded-l-[7px] last:rounded-r-[7px] focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2 focus-visible:ring-offset-card ${tone.bar} ${
+                dim ? "opacity-35" : "opacity-90"
+              } ${active === i || (active === null && i === weakest) ? "scale-y-110" : ""}`}
+            />
+          );
+        })}
+      </ol>
+
+      <div className="mt-1 flex justify-between text-[10.5px] text-sub">
+        <span className="num">{formatClock(start)}</span>
+        <span className="num">{formatClock(end)}</span>
+      </div>
+
+      {/* 不加 aria-live：键盘聚焦时各段自己的 aria-label 已经播报，再播一遍是重复 */}
+      <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[12px]">
+        <span className="text-sub">{active === null ? "得分最低" : "当前段"}</span>
+        <span className="font-semibold text-ink">{cur.name}</span>
+        <span className="num text-sub">
+          {formatClock(cur.startMs)}–{formatClock(cur.endMs)}
+        </span>
+        <span className={`num text-[15px] leading-none ${curTone.text}`}>
+          {cur.score.toFixed(1)}
+          <span className="ml-0.5 text-[11px] text-sub">分</span>
+        </span>
+      </p>
     </div>
   );
 }

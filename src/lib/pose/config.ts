@@ -34,8 +34,13 @@ export const POSE_INFER_FPS = clampInt(
   15
 );
 
-/** 模板录制采样率（Hz）。10 足够覆盖 6Hz 评分重采样，又比 15 省 1/3 体积 */
-export const POSE_RECORD_FPS = 10;
+/**
+ * 模板录制采样率（Hz）。
+ * 评分只用 6Hz，但模板同时是学生看到的「标准动作」：10Hz 回放肉眼可见地一顿一顿。
+ * 30Hz 下 3 分钟约 900KB，仍远小于 8MB 上限；实际帧率受教师设备推理速度限制，
+ * 以时间戳反算的实测值为准，回放端再做插值补到屏幕刷新率。
+ */
+export const POSE_RECORD_FPS = 30;
 
 /** 关键点可见性阈值：低于此值的点视为不可信 */
 export const POSE_VISIBILITY_THRESHOLD = 0.5;

@@ -19,7 +19,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { clearAll, fitCanvasToContain } from "@/lib/pose/canvas-fit";
 import { POSE_INFER_FPS, POSE_VISIBILITY_THRESHOLD } from "@/lib/pose/config";
-import { drawSkeleton, type SkeletonStyle } from "@/lib/pose/draw";
+import { drawSkeleton, type JointHighlight, type SkeletonStyle } from "@/lib/pose/draw";
+import { createLandmarkBuffer } from "@/lib/pose/playback";
+import { DisplayFollower, LandmarkOneEuro } from "@/lib/pose/filter";
 import { LANDMARK_COUNT } from "@/lib/pose/landmarks";
 import { LandmarkSmoother, normalizeLandmarks, type NormLandmarks } from "@/lib/pose/normalize";
 import {
@@ -79,6 +81,10 @@ export interface PoseStageProps {
   onModelReady?: () => void;
   /** 摄像头实际出图尺寸，模板录制需要它来记录宽高比 */
   onVideoSize?: (width: number, height: number) => void;
+  /** 摄像头流就绪 / 释放（null）。录制页用它同步录示范视频 */
+  onStream?: (stream: MediaStream | null) => void;
+  /** 需要在身体上标出的错误关节 */
+  highlight?: JointHighlight;
   /** 画布上的叠加层（倒计时、提示文字） */
   overlay?: React.ReactNode;
   /** 自拍镜像，仅影响显示 */
@@ -112,6 +118,8 @@ export function PoseStage({
   onCameraReady,
   onModelReady,
   onVideoSize,
+  onStream,
+  highlight,
   overlay,
   mirror = true,
   inferFps = POSE_INFER_FPS,
@@ -130,6 +138,8 @@ export function PoseStage({
   const [delegate, setDelegate] = useState<"GPU" | "CPU">(getDelegate());
   const [reloadKey, setReloadKey] = useState(0);
   const [visiblePoints, setVisiblePoints] = useState(0);
+  /** 摄像头是否已出图（只给 data 属性用，不驱动渲染） */
+  const cameraReadyRef = useRef(false);
 
   const landmarkerRef = useRef<Awaited<ReturnType<typeof getPoseLandmarker>> | null>(null);
   const smootherRef = useRef(new LandmarkSmoother(70));
@@ -138,6 +148,10 @@ export function PoseStage({
   // 画法放进 ref：切换火柴人/蒙皮不该重启整个推理循环
   const drawStyleRef = useRef(drawStyle);
   drawStyleRef.current = drawStyle;
+  const highlightRef = useRef(highlight);
+  highlightRef.current = highlight;
+  const onStreamRef = useRef(onStream);
+  onStreamRef.current = onStream;
 
   // 回调放进 ref，避免父组件每次渲染都重建整个推理循环
   const onFrameRef = useRef(onFrame);
@@ -210,10 +224,12 @@ export function PoseStage({
           if (!disposed) {
             setCameraError(null);
             onErrorRef.current?.(null);
+            onStreamRef.current?.(s);
             if (v.videoWidth > 0) {
               onVideoSizeRef.current?.(v.videoWidth, v.videoHeight);
             }
             // 播放成功才算真的开了，权限被拒时不会走到这里
+            cameraReadyRef.current = true;
             onCameraReadyRef.current?.();
           }
           return;
@@ -235,6 +251,7 @@ export function PoseStage({
 
     return () => {
       disposed = true;
+      if (stream) onStreamRef.current?.(null);
       stream?.getTracks().forEach((t) => t.stop());
       const v = videoRef.current;
       if (v) {
@@ -291,6 +308,9 @@ export function PoseStage({
     let fpsCount = 0;
     let lastEmit = 0;
     const latencies: number[] = [];
+    const euro = new LandmarkOneEuro();
+    const follower = new DisplayFollower(45);
+    const filtered = createLandmarkBuffer();
 
     const tick = (now: number) => {
       if (disposed) return;
@@ -308,11 +328,35 @@ export function PoseStage({
       // 未运行：只保留摄像头预览，清掉骨架，不做推理
       if (!runningRef.current || !landmarkerRef.current) {
         clearAll(ctx, canvas);
+        follower.reset();
+        euro.reset();
         return;
       }
 
-      // 跳帧：视频可能 30fps，但推理只要 15fps，多出来的帧不推理
-      if (now - lastInfer < interval) return;
+      /**
+       * 骨架每个视频帧都画，推理按 inferFps 跳帧。
+       * 以前只在推理帧上画：画面 30 帧、骨架只跳 15 次，看着一顿一顿。
+       * 现在推理帧更新目标（One-Euro 去抖），其余帧由 follower 平滑逼近目标。
+       */
+      const paint = () => {
+        clearAll(ctx, canvas);
+        const shown = follower.step(now);
+        if (!shown || !view) return;
+        ctx.setTransform(view.a, 0, 0, view.a, view.e, view.f);
+        drawSkeleton(ctx, shown, {
+          width: view.vw,
+          height: view.vh,
+          style: drawStyleRef.current,
+          highlight: highlightRef.current,
+          time: now,
+        });
+      };
+
+      // 跳帧：视频可能 30fps，但推理只要 15fps，多出来的帧只画不推理
+      if (now - lastInfer < interval) {
+        paint();
+        return;
+      }
       lastInfer = now;
 
       const t0 = performance.now();
@@ -324,15 +368,8 @@ export function PoseStage({
       latencies.push(cost);
       if (latencies.length > LATENCY_WINDOW) latencies.shift();
 
-      clearAll(ctx, canvas);
-      if (lms && view) {
-        ctx.setTransform(view.a, 0, 0, view.a, view.e, view.f);
-        drawSkeleton(ctx, lms, {
-          width: view.vw,
-          height: view.vh,
-          style: drawStyleRef.current,
-        });
-      }
+      follower.setTarget(euro.push(lms, now, filtered) ? filtered : null);
+      paint();
 
       let visible = 0;
       if (lms) {
@@ -390,6 +427,9 @@ export function PoseStage({
 
   return (
     <div
+      // 测试钩子：无头脚本无法从 HUD 读状态（沉浸式页面 hud 关闭），用 data 属性给出确定信号
+      data-pose-ready={modelReady && !error ? "true" : "false"}
+      data-camera-ready={cameraReadyRef.current ? "true" : "false"}
       className={`relative overflow-hidden bg-black ${
         bare ? "" : "rounded-card border border-line"
       } ${className}`}

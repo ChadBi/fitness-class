@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
+import { DeleteVideoButton } from "@/components/aerobics/routine-actions";
 import { RoutinePreview } from "@/components/aerobics/routine-preview";
+import type { RoutineVideo } from "@/components/aerobics/reference-player";
 import { Empty, SectionTitle, StatStrip } from "@/components/ui";
 import { requireTeacherPage } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db";
@@ -12,7 +14,7 @@ import { formatClock } from "@/lib/pose/live";
 import type { RoutineSegment, TemplateMeta } from "@/lib/pose/types";
 
 /**
- * 单个套路的详情：模板回放 + 分段 + 该套路下的训练记录。
+ * 单个套路的详情：模板回放（骨架 / 示范视频 / 叠加）+ 示范视频信息 + 分段 + 该套路下的训练记录。
  *
  * 训练记录只显示「我带的班」的学生，避免教师之间互相看到对方班级的数据。
  */
@@ -21,6 +23,18 @@ function fmtDate(d: Date): string {
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
   return `${m}-${day}`;
+}
+
+function fmtDateTime(d: Date): string {
+  const hh = String(d.getHours()).padStart(2, "0");
+  const mm = String(d.getMinutes()).padStart(2, "0");
+  return `${d.getFullYear()}-${fmtDate(d)} ${hh}:${mm}`;
+}
+
+/** video/webm;codecs=vp9 → webm */
+function videoFormat(mime: string): string {
+  const base = mime.split(";")[0]?.trim().toLowerCase() ?? "";
+  return base.startsWith("video/") ? base.slice(6) : base || "—";
 }
 
 export default async function RoutineDetailPage({
@@ -47,6 +61,11 @@ export default async function RoutineDetailPage({
       status: true,
       createdAt: true,
       createdById: true,
+      videoPath: true,
+      videoMime: true,
+      videoBytes: true,
+      videoOffsetMs: true,
+      videoUploadedAt: true,
     },
   });
 
@@ -80,6 +99,18 @@ export default async function RoutineDetailPage({
 
   const previewable = meta && typeof meta.aspect === "number" && meta.aspect > 0;
 
+  const video: RoutineVideo | null =
+    routine.videoPath && routine.videoMime && routine.videoUploadedAt
+      ? {
+          src: `/api/aerobics/routines/${routine.id}/video?v=${routine.videoUploadedAt.getTime()}`,
+          mime: routine.videoMime,
+          offsetMs: routine.videoOffsetMs,
+        }
+      : null;
+  const fps = Math.round(routine.sampleFps);
+  // 接口只允许创建者 / 管理员删视频；本页只有教师能进，所以只给创建者显示按钮，其他教师点了也是 403
+  const canManageVideo = routine.createdById === session.uid;
+
   return (
     <AppShell
       role="TEACHER"
@@ -107,6 +138,8 @@ export default async function RoutineDetailPage({
               segments={segments}
               sampleFps={routine.sampleFps}
               frameCount={routine.frameCount}
+              video={video}
+              hasVideo={video !== null}
             />
           ) : (
             <div className="card flex aspect-video items-center justify-center bg-well/60">
@@ -143,7 +176,13 @@ export default async function RoutineDetailPage({
               </div>
               <div>
                 <dt className="text-[11px] text-sub">采样率</dt>
-                <dd className="num text-ink">{routine.sampleFps} Hz</dd>
+                <dd className="text-ink">
+                  <span className="num">{fps}</span>
+                  <span className="ml-0.5 text-[11px] text-sub">帧/秒</span>
+                  {fps <= 12 && (
+                    <span className="mt-0.5 block text-[11px] text-grade-pass">低帧率模板，建议重录</span>
+                  )}
+                </dd>
               </div>
               <div>
                 <dt className="text-[11px] text-sub">模板版本</dt>
@@ -165,6 +204,55 @@ export default async function RoutineDetailPage({
             {previewable && meta.clampCount > 0 && (
               <p className="mt-2 text-[11px] text-grade-pass">
                 录制时有 {meta.clampCount} 个坐标点越界被截断，通常无影响。
+              </p>
+            )}
+          </div>
+
+          <div className="card px-3.5 py-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="eyebrow">示范视频</div>
+              {video ? (
+                <span className="tag border-brand-line bg-brand-soft text-brand">含示范视频</span>
+              ) : (
+                <span className="tag border-line bg-well text-sub">仅骨架</span>
+              )}
+            </div>
+            {video ? (
+              <>
+                <dl className="mt-2 grid grid-cols-3 gap-x-4 gap-y-1.5 text-[12px]">
+                  <div>
+                    <dt className="text-[11px] text-sub">格式</dt>
+                    <dd className="num uppercase text-ink">{videoFormat(video.mime)}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-sub">大小</dt>
+                    <dd className="text-ink">
+                      {routine.videoBytes === null ? (
+                        "—"
+                      ) : (
+                        <>
+                          <span className="num">{(routine.videoBytes / 1024 / 1024).toFixed(1)}</span>
+                          <span className="ml-0.5 text-[11px] text-sub">MB</span>
+                        </>
+                      )}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[11px] text-sub">上传时间</dt>
+                    <dd className="num text-ink">
+                      {routine.videoUploadedAt ? fmtDateTime(routine.videoUploadedAt) : "—"}
+                    </dd>
+                  </div>
+                </dl>
+                {canManageVideo && (
+                  <div className="mt-3">
+                    <DeleteVideoButton routineId={routine.id} />
+                  </div>
+                )}
+              </>
+            ) : (
+              <p className="mt-2 text-[12px] leading-relaxed text-sub">
+                该模板录制时未保存视频，学生只能看骨架；用新版录制页重录即可同时保存视频。
               </p>
             )}
           </div>
@@ -197,8 +285,8 @@ export default async function RoutineDetailPage({
       {sessions.length === 0 ? (
         <Empty title="还没有学生练过这套动作" />
       ) : (
-        <div className="card overflow-hidden">
-          <table className="w-full">
+        <div className="card overflow-x-auto">
+          <table className="w-full min-w-[640px]">
             <thead>
               <tr>
                 <th className="th">时间</th>

@@ -57,4 +57,5 @@ export const ACTION_LABEL: Record<string, string> = {
   CLASS_DELETE: "删除班级",
   AEROBICS_RECORD: "录制健美操模板",
   AEROBICS_ARCHIVE: "停用健美操模板",
+  AEROBICS_VIDEO: "健美操示范视频",
 };

@@ -22,7 +22,7 @@ export const runtime = "nodejs";
 /** 模板写入后不常变，允许浏览器短暂缓存 */
 export const dynamic = "force-dynamic";
 
-/** 单次上传上限。3 分钟 10Hz 约 300KB，8MB 足够覆盖 5 分钟以上 */
+/** 单次上传上限。3 分钟 30Hz 约 900KB，8MB 足够覆盖 15 分钟 */
 const MAX_FRAME_BYTES = 8 * 1024 * 1024;
 
 export async function GET() {

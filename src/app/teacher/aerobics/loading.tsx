@@ -16,7 +16,7 @@ export default function Loading() {
         ))}
       </div>
       <div className="mb-7">
-        <SkTable rows={3} cols={6} />
+        <SkTable rows={3} cols={8} />
       </div>
       <SkTable rows={5} cols={6} />
     </SkeletonShell>

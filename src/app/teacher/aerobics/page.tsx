@@ -40,8 +40,10 @@ export default async function TeacherAerobicsPage() {
         name: true,
         level: true,
         durationMs: true,
+        sampleFps: true,
         segments: true,
         createdAt: true,
+        videoPath: true,
         _count: { select: { sessions: true } },
       },
       orderBy: { createdAt: "desc" },
@@ -84,8 +86,8 @@ export default async function TeacherAerobicsPage() {
       <div className="mb-4">
         <h1 className="display text-[20px]">健美操训练</h1>
         <p className="mt-1 text-[12.5px] leading-relaxed text-sub">
-          用摄像头录一遍标准动作作为模板；学生的动作在浏览器端与模板做时序对齐后评分。
-          全程不上传视频。
+          用摄像头录一遍标准动作作为模板，新版录制会同时保存你的示范视频，供学生切换对照；
+          学生的动作在浏览器端与模板做时序对齐后评分，学生的摄像头画面不上传。
         </p>
       </div>
 
@@ -121,12 +123,15 @@ export default async function TeacherAerobicsPage() {
         </div>
       ) : (
         <div className="card mb-7 overflow-hidden">
-          <table className="w-full">
+          <div className="overflow-x-auto">
+          <table className="w-full min-w-[720px]">
             <thead>
               <tr>
                 <th className="th">套路</th>
+                <th className="th">示范</th>
                 <th className="th">级别</th>
                 <th className="th">时长</th>
+                <th className="th">帧率</th>
                 <th className="th">分段</th>
                 <th className="th">训练次数</th>
                 <th className="th">创建</th>
@@ -136,6 +141,7 @@ export default async function TeacherAerobicsPage() {
             <tbody>
               {routines.map((r) => {
                 const segCount = Array.isArray(r.segments) ? r.segments.length : 0;
+                const fps = Math.round(r.sampleFps);
                 return (
                   <tr key={r.id} className="even:bg-well/40">
                     <td className="td">
@@ -143,8 +149,26 @@ export default async function TeacherAerobicsPage() {
                         {r.name}
                       </Link>
                     </td>
+                    <td className="td">
+                      {r.videoPath ? (
+                        <span className="tag border-brand-line bg-brand-soft text-brand">含示范视频</span>
+                      ) : (
+                        <span className="tag border-line bg-well text-sub">仅骨架</span>
+                      )}
+                    </td>
                     <td className="td text-sub">{r.level}</td>
                     <td className="td num">{fmtDuration(r.durationMs)}</td>
+                    <td className="td">
+                      <span className="whitespace-nowrap">
+                        <span className="num text-ink">{fps}</span>
+                        <span className="ml-0.5 text-[11px] text-sub">帧/秒</span>
+                      </span>
+                      {fps <= 12 && (
+                        <span className="mt-0.5 block whitespace-nowrap text-[11px] text-grade-pass">
+                          低帧率模板，建议重录
+                        </span>
+                      )}
+                    </td>
                     <td className="td num">{segCount || "—"}</td>
                     <td className="td num">{r._count.sessions}</td>
                     <td className="td num text-sub">{fmtDate(r.createdAt)}</td>
@@ -156,6 +180,7 @@ export default async function TeacherAerobicsPage() {
               })}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 

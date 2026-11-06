@@ -102,3 +102,14 @@ final result: passed（本地 standalone 生产构建 + 线上 https://tice.chai
 - 回归：`check-login-design.ts` 改为检查 `canvas[data-particles]` 与 `data-frame`，新增无 WebGL 时回退的检查；本地与线上都通过。`check-login-flow.ts`、`npm run verify`（55 项）通过。
 - 内页：`scripts/shot-inner.ts` 三角色 10 个页面 × 深浅主题，全部 200，无页面异常。
 - 已知遗留：favicon 仍然缺失（这是原有的 404）；没有在真实手机和低端显卡上测帧率。
+
+## 健美操系统 v2（2026-11-06）
+
+final result: passed
+
+- 标准动作回放：由屏幕刷新率驱动 + 时间插值，预习/叠加/训练小窗均 ≥ 180 个不同画面/秒（`scripts/verify-reference-fps.ts`，按画布哈希统计）。旧 10Hz 模板同样流畅。
+- 真人视频：录制页同步录 MP4，分片上传入库；学生端「骨架 / 真人 / 叠加」切换，无视频置灰、播放失败自动回退骨架。
+- 骨架渲染重写：锥形四肢 + 贝塞尔躯干 + 离屏合成（无接缝）+ 一次泛光；纯软件光栅化 1280×720 约 2.9ms/帧。截图见 `.shots/skeleton/`。
+- 训练界面：预习整屏（0.5×、分段跳转）、训练中画中画互换、错误部位在身体上标色、倒计时圆环与提示音。
+- 回归：`verify:all` 全绿；`verify-aerobics-page`、`verify-record-page`、`verify-record-visual`（含视频上传回读）、`verify-training-visual` 全部通过；`tsc` 与 `build` 通过。
+- 已知：现有 3 套旧模板无视频且为 10Hz，需重录才有真人示范；侧身臀部轮廓偏圆；老 Safari 无 ctx.filter 时依赖自适应关泛光。

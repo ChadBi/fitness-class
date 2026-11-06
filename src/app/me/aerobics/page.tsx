@@ -53,7 +53,9 @@ export default async function AerobicsHome() {
         description: true,
         level: true,
         durationMs: true,
+        sampleFps: true,
         segments: true,
+        videoPath: true,
       },
       orderBy: { createdAt: "desc" },
     }),
@@ -106,6 +108,7 @@ export default async function AerobicsHome() {
         <div className="mb-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {routines.map((r) => {
             const segCount = Array.isArray(r.segments) ? r.segments.length : 0;
+            const hasVideo = Boolean(r.videoPath);
             return (
               <Link
                 key={r.id}
@@ -122,8 +125,18 @@ export default async function AerobicsHome() {
                     {fmtDuration(r.durationMs)}
                   </span>
                 </div>
+                <div className="relative mt-2 flex flex-wrap items-center gap-1.5">
+                  {hasVideo ? (
+                    <span className="tag border-brand-line bg-brand-soft text-brand">含示范视频</span>
+                  ) : (
+                    <span className="tag border-line bg-well text-sub">仅骨架</span>
+                  )}
+                  <span className="tag border-line bg-well text-sub">
+                    <span className="num mr-0.5 text-body">{Math.round(r.sampleFps)}</span>帧/秒
+                  </span>
+                </div>
                 {r.description && (
-                  <p className="relative mt-1.5 line-clamp-2 text-[12px] leading-relaxed text-sub">
+                  <p className="relative mt-2 line-clamp-2 text-[12px] leading-relaxed text-sub">
                     {r.description}
                   </p>
                 )}

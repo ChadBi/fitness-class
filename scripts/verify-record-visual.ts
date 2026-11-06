@@ -21,6 +21,7 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
+import path from "node:path";
 import { chromium } from "playwright-core";
 import { DOM_PROBE_JS, reportProbe, type ProbeResult } from "./lib/dom-probe";
 
@@ -39,7 +40,8 @@ const SITE = arg("site", "http://localhost:3000").replace(/\/+$/, "");
 const UID = arg("uid", "cmvj5w38e0001w080bqa56l7s");
 const NAME = arg("name", "张伟");
 /** 假摄像头素材（make-fake-cam.ts 生成的 Y4M）。不给就是那个没人形的彩色扇形 */
-const CAM = arg("cam", "");
+// Chrome 按自己的工作目录解析相对路径，必须转绝对路径，否则假摄像头静默失败
+const CAM = arg("cam", "") ? path.resolve(arg("cam", "")) : "";
 /** 回放阶段是否真的点「保存模板」入库 */
 const SAVE = arg("save", "0") === "1";
 
@@ -180,6 +182,18 @@ async function main() {
 
     await page.getByRole("button", { name: /结束录制/ }).first().click();
     await page.waitForTimeout(2500);
+    // 录到示范视频时回放默认显示真人；骨架断言前切到骨架视图
+    const t4 = await text();
+    steps.push({
+      name: "同步录到了示范视频",
+      ok: /示范视频 (MP4|WebM)/.test(t4),
+      note: t4.match(/示范视频 [^，。]+，[\d.]+MB/)?.[0] ?? "未录到",
+    });
+    const skelRadio = page.getByRole("radio", { name: "骨架" }).first();
+    if ((await skelRadio.count()) > 0) {
+      await skelRadio.click();
+      await page.waitForTimeout(600);
+    }
     const pPrev = await probe();
     reportProbe("⑤ 回放 + 分段编辑", pPrev);
     await shot("5-preview");
@@ -233,7 +247,7 @@ async function main() {
       await page.locator("#routine-name").fill(`冒烟模板 ${stamp}`);
       await page.getByRole("button", { name: /保存模板/ }).click();
 
-      const dl3 = Date.now() + 60_000;
+      const dl3 = Date.now() + 120_000;
       let saved = false;
       while (Date.now() < dl3) {
         if (/\/teacher\/aerobics\/[a-z0-9]{20,}/i.test(page.url())) {
@@ -245,6 +259,16 @@ async function main() {
       const id = page.url().match(/\/teacher\/aerobics\/([a-z0-9]+)/i)?.[1] ?? "";
       console.log(`\n⑥ 保存模板：${saved ? `成功 → ${page.url().replace(SITE, "")}` : "失败"}`);
       if (saved) console.log(`   学生端入口：${SITE}/me/aerobics/${id}`);
+      steps.push({ name: "保存模板并上传示范视频后跳到详情页", ok: saved, note: id });
+      if (saved) {
+        const head = await page.request.fetch(`${SITE}/api/aerobics/routines/${id}/video`, { method: "HEAD" });
+        steps.push({
+          name: "示范视频可回读（HEAD 200）",
+          ok: head.status() === 200 && /^video\//.test(head.headers()["content-type"] ?? ""),
+          note: `${head.status()} ${head.headers()["content-type"]} ${head.headers()["content-length"]}B`,
+        });
+        console.log(`ROUTINE_ID=${id}`);
+      }
       await shot("6-saved");
     }
 

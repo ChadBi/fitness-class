@@ -22,6 +22,7 @@
 
 import crypto from "node:crypto";
 import fs from "node:fs";
+import path from "node:path";
 import { chromium } from "playwright-core";
 import { DOM_PROBE_JS, reportProbe, type ProbeResult } from "./lib/dom-probe";
 
@@ -41,7 +42,8 @@ const UID = arg("uid", "");
 const SID = arg("sid", "");
 const NAME = arg("name", "测试学生");
 const ROUTINE = arg("routine", "");
-const CAM = arg("cam", "");
+// Chrome 按自己的工作目录解析相对路径，必须转绝对路径，否则假摄像头静默失败
+const CAM = arg("cam", "") ? path.resolve(arg("cam", "")) : "";
 /** 是否继续跑一遍「开始训练 → 结束并评分」 */
 const TRAIN = arg("train", "0") === "1";
 
@@ -117,6 +119,13 @@ async function main() {
   try {
     const res = await page.goto(`${SITE}/me/aerobics/${ROUTINE}`, { waitUntil: "networkidle", timeout: 60_000 });
     console.log(`/me/aerobics/${ROUTINE} → HTTP ${res?.status()}`);
+
+    // 有示范视频的套路默认显示真人（画布为空），本脚本验的是画布，先切到骨架视图
+    const skel = page.getByRole("radio", { name: "骨架" }).first();
+    if ((await skel.count()) > 0 && !(await skel.getAttribute("aria-checked").then((v) => v === "true"))) {
+      await skel.click();
+      await page.waitForTimeout(400);
+    }
 
     const body0 = await text();
     if (!/打开摄像头/.test(body0)) {

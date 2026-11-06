@@ -388,6 +388,16 @@ html.light {
   }
 }
 
+/* 倒计时圆环：1 秒内从满到空 */
+@keyframes ring-drain {
+  from {
+    stroke-dashoffset: 0;
+  }
+  to {
+    stroke-dashoffset: -1;
+  }
+}
+
 @keyframes spin-in {
   from {
     opacity: 0;

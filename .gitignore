@@ -53,3 +53,6 @@ scripts/.fake-cam.y4m
 
 # 验收截图，可由 scripts/check-login-design.ts 等重新生成
 .shots/
+
+# 本地开发上传的示范视频（线上在 Docker 数据卷 fitness-class-media）
+/media/

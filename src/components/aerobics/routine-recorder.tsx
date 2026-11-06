@@ -3,7 +3,7 @@
 /**
  * 标准动作录制器（教师端）。
  *
- * 流程：打开摄像头 → 3-2-1 倒计时 → 录制（10Hz 抽帧）→ 回放 + 分段编辑 → 保存。
+ * 流程：打开摄像头 → 3-2-1 倒计时 → 录制（30Hz 抽帧 + 同步录示范视频）→ 回放 + 分段编辑 → 保存 → 分片上传视频。
  *
  * 几个设计取舍：
  *  1. **不做动作分类**。录下来的就是「这位教师这一遍的标准动作」，
@@ -17,6 +17,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { POSE_RECORD_FPS } from "@/lib/pose/config";
+import {
+  mimeLabel,
+  pickRecorderMime,
+  startDemoRecording,
+  uploadDemoVideo,
+  type DemoRecording,
+  type UploadProgress,
+} from "@/lib/pose/demo-video";
 import { getDelegate } from "@/lib/pose/runtime";
 import {
   buildSegments,
@@ -32,7 +40,8 @@ import type {
   TemplateMeta,
 } from "@/lib/pose/types";
 import { PoseStage, type LiveFrame, type PoseStats } from "./pose-stage";
-import { ReferencePlayer } from "./reference-player";
+import { ReferenceViewToggle } from "./reference-controls";
+import { ReferencePlayer, type ReferenceView, type RoutineVideo } from "./reference-player";
 import { SkeletonView } from "./skeleton-view";
 import { stageBtn, stageBtnGhost, stageBtnPrimary, useImmersive } from "./use-immersive";
 
@@ -47,11 +56,11 @@ interface Draft {
   frameCount: number;
   template: RoutineTemplate;
   clampCount: number;
+  /** 同步录下的示范视频；浏览器不支持录制时为 null */
+  video: { blob: Blob; mime: string; offsetMs: number; url: string } | null;
 }
 
 const SAMPLE_INTERVAL = 1000 / POSE_RECORD_FPS;
-/** 预览播放的刷新间隔，20Hz 足够看清，又不至于把整棵树重渲染 60 次/秒 */
-const PREVIEW_TICK_MS = 50;
 
 /**
  * 从帧数与时长反算真实采样率。
@@ -106,6 +115,16 @@ export function RoutineRecorder() {
   const [playing, setPlaying] = useState(true);
   const [cuts, setCuts] = useState<SegmentBoundary[]>([]);
 
+  /** 回放：跳转请求与视图 */
+  const [seekReq, setSeekReq] = useState<{ t: number; key: number } | undefined>(undefined);
+  const [previewView, setPreviewView] = useState<ReferenceView>("video");
+  const [keepVideo, setKeepVideo] = useState(true);
+  const [recBytes, setRecBytes] = useState(0);
+  const [upload, setUpload] = useState<UploadProgress | null>(null);
+  /** 模板已保存、视频上传失败：保留 id 以便重试 */
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const recorderMime = useMemo(() => pickRecorderMime(), []);
+
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [level, setLevel] = useState("LEVEL_1");
@@ -120,6 +139,10 @@ export function RoutineRecorder() {
   const currentRelRef = useRef(0);
   const videoSizeRef = useRef({ w: 1280, h: 720 });
   const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+  const demoRef = useRef<DemoRecording | null>(null);
+  /** 模板 t=0 那一帧的 performance.now()，用来算视频偏移 */
+  const t0PerfRef = useRef(0);
 
   /* ─────────────────────── 帧采集 ─────────────────────── */
 
@@ -137,6 +160,7 @@ export function RoutineRecorder() {
       startPendingRef.current = false;
       recordingRef.current = true;
       recordStartRef.current = f.t;
+      t0PerfRef.current = performance.now();
       lastSampleRef.current = -1;
       lastUiRef.current = 0;
       currentRelRef.current = 0;
@@ -171,7 +195,12 @@ export function RoutineRecorder() {
     if (rel - lastUiRef.current >= 250) {
       lastUiRef.current = rel;
       setElapsed(rel);
+      setRecBytes(demoRef.current?.bytes() ?? 0);
     }
+  }, []);
+
+  const handleStream = useCallback((s: MediaStream | null) => {
+    streamRef.current = s;
   }, []);
 
   const handleVideoSize = useCallback((w: number, h: number) => {
@@ -213,6 +242,11 @@ export function RoutineRecorder() {
     setError(null);
     setStage("countdown");
     setCountdown(3);
+    // 视频录制器在倒计时开始就启动：保证它早于模板 t=0，偏移量恒为正
+    demoRef.current?.cancel();
+    demoRef.current = keepVideo && streamRef.current ? startDemoRecording(streamRef.current) : null;
+    t0PerfRef.current = 0;
+    setRecBytes(0);
 
     let n = 3;
     if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
@@ -228,9 +262,9 @@ export function RoutineRecorder() {
         setCountdown(n);
       }
     }, 1000);
-  }, [cameraReady, modelReady]);
+  }, [cameraReady, modelReady, keepVideo]);
 
-  const stopRecording = useCallback(() => {
+  const stopRecording = useCallback(async () => {
     // 倒计时还没走完就点了「结束」= 取消，不该报「录制时间太短」
     if (!recordingRef.current) {
       if (countdownTimerRef.current) {
@@ -238,6 +272,8 @@ export function RoutineRecorder() {
         countdownTimerRef.current = null;
       }
       startPendingRef.current = false;
+      demoRef.current?.cancel();
+      demoRef.current = null;
       setCountdown(0);
       setElapsed(0);
       setStage("ready");
@@ -245,10 +281,13 @@ export function RoutineRecorder() {
     }
 
     recordingRef.current = false;
+    const demo = demoRef.current;
+    demoRef.current = null;
 
     const frames = framesRef.current;
     if (frames.length < POSE_RECORD_FPS * 2) {
       setError("录制时间太短（不足 2 秒），请重新录制。");
+      demo?.cancel();
       framesRef.current = [];
       setStage("ready");
       return;
@@ -278,6 +317,15 @@ export function RoutineRecorder() {
 
     const template = decodeTemplate(enc.data, meta, [], sampleFps, enc.frameCount);
 
+    const recorded = demo ? await demo.stop() : null;
+    const video = recorded
+      ? {
+          ...recorded,
+          offsetMs: Math.max(0, Math.round(t0PerfRef.current - demo!.startedAt())),
+          url: URL.createObjectURL(recorded.blob),
+        }
+      : null;
+
     setDraft({
       data: enc.data,
       meta,
@@ -286,7 +334,9 @@ export function RoutineRecorder() {
       frameCount: enc.frameCount,
       template,
       clampCount: enc.clampCount,
+      video,
     });
+    setPreviewView(video ? "video" : "skeleton");
     // 分段从零开始，由教师在时间轴上标
     setCuts([]);
     setPreviewTime(0);
@@ -297,9 +347,16 @@ export function RoutineRecorder() {
 
   const resetAll = useCallback(() => {
     recordingRef.current = false;
+    demoRef.current?.cancel();
+    demoRef.current = null;
+    setDraft((d) => {
+      if (d?.video) URL.revokeObjectURL(d.video.url);
+      return null;
+    });
+    setUpload(null);
+    setSavedId(null);
     startPendingRef.current = false;
     framesRef.current = [];
-    setDraft(null);
     setCuts([]);
     setPreviewTime(0);
     setPlaying(true);
@@ -314,29 +371,9 @@ export function RoutineRecorder() {
   useEffect(() => {
     return () => {
       if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
+      demoRef.current?.cancel();
     };
   }, []);
-
-  /* ─────────────────────── 回放时钟 ─────────────────────── */
-
-  useEffect(() => {
-    if (stage !== "preview" || !draft || !playing) return;
-    let raf = 0;
-    let last = performance.now();
-    const loop = (now: number) => {
-      const dt = now - last;
-      if (dt >= PREVIEW_TICK_MS) {
-        last = now;
-        setPreviewTime((t) => {
-          const next = t + dt;
-          return next >= draft.durationMs ? 0 : next;
-        });
-      }
-      raf = requestAnimationFrame(loop);
-    };
-    raf = requestAnimationFrame(loop);
-    return () => cancelAnimationFrame(raf);
-  }, [stage, draft, playing]);
 
   /* ─────────────────────── 分段 ─────────────────────── */
 
@@ -407,13 +444,43 @@ export function RoutineRecorder() {
         return;
       }
 
-      router.push(`/teacher/aerobics/${json.routine.id}`);
+      const id = json.routine.id;
+      setSavedId(id);
+      if (draft.video && keepVideo) {
+        const up = await uploadDemoVideo(id, draft.video.blob, draft.video.mime, draft.video.offsetMs, setUpload);
+        if (!up.ok) {
+          // 模板（骨架）已经保存成功，视频可以重试或跳过
+          setError(`骨架模板已保存，但示范视频上传失败：${up.error}`);
+          setStage("preview");
+          return;
+        }
+      }
+      router.push(`/teacher/aerobics/${id}`);
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "保存失败，请检查网络");
       setStage("preview");
     }
-  }, [draft, name, description, level, segments, router]);
+  }, [draft, name, description, level, segments, router, keepVideo]);
+
+  const retryVideo = useCallback(async () => {
+    if (!draft?.video || !savedId) return;
+    setStage("saving");
+    setError(null);
+    const up = await uploadDemoVideo(savedId, draft.video.blob, draft.video.mime, draft.video.offsetMs, setUpload);
+    if (!up.ok) {
+      setError(`示范视频上传失败：${up.error}`);
+      setStage("preview");
+      return;
+    }
+    router.push(`/teacher/aerobics/${savedId}`);
+    router.refresh();
+  }, [draft, savedId, router]);
+
+  const previewVideo: RoutineVideo | null = useMemo(
+    () => (draft?.video ? { src: draft.video.url, mime: draft.video.mime, offsetMs: draft.video.offsetMs } : null),
+    [draft]
+  );
 
   /* ─────────────────────── 渲染 ─────────────────────── */
 
@@ -451,7 +518,7 @@ export function RoutineRecorder() {
 
   return (
     <div ref={ref} className={shell}>
-      {stage === "preview" && draft ? (
+      {(stage === "preview" || stage === "saving") && draft ? (
         /* ─────────────── 回放 + 分段编辑 ─────────────── */
         <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
           <div className="relative min-h-0 flex-1">
@@ -459,12 +526,19 @@ export function RoutineRecorder() {
 
             <ReferencePlayer
               template={draft.template}
-              timeMs={previewTime}
+              playing={playing}
+              seek={seekReq}
+              onTime={setPreviewTime}
+              video={previewVideo}
+              view={previewView}
               drawStyle="skin"
               bare
               label={null}
               className="h-full w-full"
             />
+            <div className="absolute right-3 top-14 z-30">
+              <ReferenceViewToggle value={previewView} onChange={setPreviewView} hasVideo={!!previewVideo} />
+            </div>
 
             <div className="absolute inset-x-0 bottom-0 z-20 space-y-2 bg-gradient-to-t from-black/90 via-black/70 to-transparent p-4 pt-10">
               <div className="flex items-center gap-3">
@@ -490,7 +564,9 @@ export function RoutineRecorder() {
                 onPointerDown={(e) => {
                   const r = e.currentTarget.getBoundingClientRect();
                   const ratio = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
-                  setPreviewTime(ratio * draft.durationMs);
+                  const t = ratio * draft.durationMs;
+                  setPreviewTime(t);
+                  setSeekReq({ t, key: Date.now() });
                   setPlaying(false);
                 }}
               >
@@ -603,12 +679,48 @@ export function RoutineRecorder() {
 
               <div className="rounded-btn border border-line bg-well px-3 py-2">
                 <p className="text-[11.5px] leading-relaxed text-sub">
-                  录制宽高比 {draft.meta.aspect.toFixed(2)}，{draft.sampleFps} 帧/秒，
+                  录制宽高比 {draft.meta.aspect.toFixed(2)}，实测 {draft.sampleFps} 帧/秒，
                   {draft.meta.delegate} 推理。
+                  {draft.video
+                    ? ` 示范视频 ${mimeLabel(draft.video.mime)}，${(draft.video.blob.size / 1024 / 1024).toFixed(1)}MB。`
+                    : " 本次没有录到示范视频（浏览器不支持或已关闭），学生只能看骨架。"}
                   {draft.clampCount > 0 &&
                     ` 有 ${draft.clampCount} 个坐标点超出范围已被截断。`}
                 </p>
               </div>
+
+              {draft.video && (
+                <label className="flex cursor-pointer items-start gap-2 rounded-btn border border-line px-3 py-2 text-[12px] text-body">
+                  <input
+                    type="checkbox"
+                    className="mt-0.5 accent-brand"
+                    checked={keepVideo}
+                    disabled={!!savedId}
+                    onChange={(e) => setKeepVideo(e.target.checked)}
+                  />
+                  <span>
+                    同时保存示范视频
+                    <span className="block text-[11px] text-sub">学生可切换看你的真人示范；仅登录用户可见，可随时在套路详情页删除。</span>
+                  </span>
+                </label>
+              )}
+
+              {upload && (
+                <div className="space-y-1">
+                  <div className="flex justify-between text-[11.5px] text-sub">
+                    <span>上传示范视频</span>
+                    <span className="num">
+                      {(upload.sent / 1024 / 1024).toFixed(1)} / {(upload.total / 1024 / 1024).toFixed(1)} MB
+                    </span>
+                  </div>
+                  <div className="h-1.5 overflow-hidden rounded-full bg-well">
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-brand-dark to-brand transition-[width] duration-300"
+                      style={{ width: `${upload.total ? (upload.sent / upload.total) * 100 : 0}%` }}
+                    />
+                  </div>
+                </div>
+              )}
 
               {error && (
                 <p className="notice-err">
@@ -617,9 +729,20 @@ export function RoutineRecorder() {
               )}
 
               <div className="flex gap-2">
-                <button type="button" className="btn-primary flex-1" onClick={save}>
-                  保存模板
+                {savedId ? (
+                  <>
+                    <button type="button" className="btn-primary flex-1" onClick={() => void retryVideo()} disabled={stage === "saving"}>
+                      {stage === "saving" ? "正在上传…" : "重试上传视频"}
+                    </button>
+                    <a className="btn-ghost" href={`/teacher/aerobics/${savedId}`}>
+                      跳过视频
+                    </a>
+                  </>
+                ) : (
+                <button type="button" className="btn-primary flex-1" onClick={save} disabled={stage === "saving"}>
+                  {stage === "saving" ? (upload ? "正在上传视频…" : "正在保存…") : "保存模板"}
                 </button>
+                )}
                 <button type="button" className="btn-ghost" onClick={resetAll}>
                   重录
                 </button>
@@ -643,6 +766,8 @@ export function RoutineRecorder() {
             onCameraReady={handleCameraReady}
             onModelReady={handleModelReady}
             onVideoSize={handleVideoSize}
+            onStream={handleStream}
+            inferFps={POSE_RECORD_FPS}
             drawStyle="skin"
             bare
             hud={false}
@@ -668,6 +793,11 @@ export function RoutineRecorder() {
                       {(elapsed / 1000).toFixed(1)}s
                     </span>
                     <span className="text-[11px] text-white/70">{framesRef.current.length} 帧</span>
+                    {recBytes > 0 && (
+                      <span className="text-[11px] text-white/60">
+                        · 视频 {(recBytes / 1024 / 1024).toFixed(1)}MB
+                      </span>
+                    )}
                   </div>
                 )}
               </>
@@ -745,13 +875,23 @@ export function RoutineRecorder() {
                   <button type="button" className={stageBtn} onClick={closeCamera}>
                     关闭摄像头
                   </button>
+                  <label className="flex cursor-pointer items-center gap-1.5 rounded-full border border-white/10 bg-black/45 px-3 py-1.5 text-[11.5px] text-white/80 backdrop-blur-md">
+                    <input
+                      type="checkbox"
+                      className="accent-brand"
+                      checked={keepVideo && !!recorderMime}
+                      disabled={!recorderMime}
+                      onChange={(e) => setKeepVideo(e.target.checked)}
+                    />
+                    {recorderMime ? `同时录示范视频（${mimeLabel(recorderMime)}）` : "此浏览器不支持录视频，只录骨架"}
+                  </label>
                 </>
               ) : (
                 <>
                   <button
                     type="button"
                     className={recording ? stageBtnPrimary : stageBtn}
-                    onClick={stopRecording}
+                    onClick={() => void stopRecording()}
                   >
                     {recording ? "结束录制" : "取消"}
                   </button>

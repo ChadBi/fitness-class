@@ -34,6 +34,25 @@ docker exec -e PGPASSWORD="$(grep -E '^POSTGRES_PASSWORD=' "$ENV_FILE" | cut -d=
 SIZE="$(du -h "$OUT" | cut -f1)"
 echo "[$(date '+%F %T')] 备份完成：$OUT（$SIZE）"
 
+# 健美操示范视频（媒体卷）。按周备份：视频不是每节课都变，天天压一份太占带宽与空间。
+# MEDIA_BACKUP_WEEKDAY 默认 7（周日）。MEDIA_BACKUP=0 可关闭。
+MEDIA_BACKUP="${MEDIA_BACKUP:-1}"
+MEDIA_WEEKDAY="${MEDIA_BACKUP_WEEKDAY:-7}"
+if [ "$MEDIA_BACKUP" = "1" ] && [ "$(date +%u)" = "$MEDIA_WEEKDAY" ]; then
+  MEDIA_DIR_IN_CONTAINER="${MEDIA_DIR:-/app/media}"
+  MEDIA_OUT="$BACKUP_DIR/media-$STAMP.tar.gz"
+  if docker exec fitness-class-app-1 test -d "$MEDIA_DIR_IN_CONTAINER" 2>/dev/null; then
+    docker exec fitness-class-app-1 tar -czf - -C "$MEDIA_DIR_IN_CONTAINER" . > "$MEDIA_OUT"
+    gzip -t "$MEDIA_OUT"
+    echo "[$(date '+%F %T')] 媒体备份完成：$MEDIA_OUT（$(du -h "$MEDIA_OUT" | cut -f1)）"
+    # 恢复：docker exec -i fitness-class-app-1 tar -xzf - -C /app/media < media-xxx.tar.gz
+    find "$BACKUP_DIR" -name 'media-*.tar.gz' -mtime "+$KEEP_DAYS" -print -delete | wc -l \
+      | xargs -I{} echo "[$(date '+%F %T')] 清理过期媒体备份 {} 个"
+  else
+    echo "[$(date '+%F %T')] 跳过媒体备份：容器内没有 $MEDIA_DIR_IN_CONTAINER"
+  fi
+fi
+
 # 清理过期备份
 DELETED="$(find "$BACKUP_DIR" -name 'fitness-*.sql.gz' -mtime "+$KEEP_DAYS" -print -delete | wc -l)"
 [ "$DELETED" -gt 0 ] && echo "[$(date '+%F %T')] 清理过期备份 $DELETED 个"

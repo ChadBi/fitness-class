@@ -46,6 +46,10 @@ export default async function AerobicsTrainingPage({
         segments: true,
         meta: true,
         status: true,
+        videoPath: true,
+        videoMime: true,
+        videoOffsetMs: true,
+        videoUploadedAt: true,
       },
     }),
   ]);
@@ -92,6 +96,15 @@ export default async function AerobicsTrainingPage({
     templateVersion: routine.templateVersion,
     segments,
     meta,
+    // 视频只给地址，字节由浏览器按 Range 拉取；v= 用上传时间做缓存键，换视频后立即失效
+    video:
+      routine.videoPath && routine.videoMime && routine.videoUploadedAt
+        ? {
+            src: `/api/aerobics/routines/${routine.id}/video?v=${routine.videoUploadedAt.getTime()}`,
+            mime: routine.videoMime,
+            offsetMs: routine.videoOffsetMs,
+          }
+        : null,
   };
 
   const trend = [...history].reverse().map((h) => ({

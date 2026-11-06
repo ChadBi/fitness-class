@@ -72,6 +72,10 @@ services:
       AI_REASONING: ${AI_REASONING:-off}
       # 长输出（班级简报）在慢线路上会顶到超时，默认放宽到 90 秒
       AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-90000}
+      # 健美操示范视频存放目录（数据卷）
+      MEDIA_DIR: /app/media
+    volumes:
+      - media:/app/media
     # 只绑本机，外部访问一律经过 nginx
     ports:
       - "127.0.0.1:${APP_PORT:-3000}:3000"
@@ -101,3 +105,6 @@ services:
 volumes:
   pgdata:
     name: fitness-class-pgdata
+  # 健美操示范视频；备份时与 pgdata 一起打包
+  media:
+    name: fitness-class-media

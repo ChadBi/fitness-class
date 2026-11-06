@@ -1,60 +1,110 @@
 "use client";
 
 /**
- * 标准动作参照播放器。
+ * 标准动作参照播放器：骨架 / 老师真人视频 / 两者叠加。
  *
- * 不存标准视频——只存关键点序列，这里把它按时间回放成骨骼动画。
- * 好处：
- *  - 一个 3 分钟套路占 300KB 而不是 200MB 视频；
- *  - 不涉及任何视频存储、转码、跨域和隐私问题；
- *  - 与评分用的是同一份数据，学生看到的参照就是评分依据。
+ * 骨架来自关键点模板（与评分同一份数据），视频是录制时同步保存的示范录像（可选）。
+ *
+ * 流畅度的关键：
+ *  - 画面由 requestAnimationFrame 驱动，跟随屏幕刷新率（60Hz），不依赖父组件 setState；
+ *  - 骨架用 playback.ts 的平滑 + Catmull-Rom 插值，10Hz 的旧模板也能连续运动。
+ *
+ * 时间来源优先级：
+ *  1. timeMs（受控，静止画面/拖动定位）；
+ *  2. clock()（外部时钟，训练时与学生动作同一时间轴）；
+ *  3. 视频的 currentTime（有视频且在显示时，视频就是时钟，骨架跟着它）；
+ *  4. 内部时钟（支持 playing / rate / seek / loop）。
+ * 1、2 两种模式下视频反过来追随时间：小偏差微调播放速度，大偏差直接跳。
  */
 
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { clearAll, fitCanvasToContain } from "@/lib/pose/canvas-fit";
-import { drawSkeleton, type SkeletonStyle } from "@/lib/pose/draw";
+import { drawSkeleton, type JointHighlight, type SkeletonStyle } from "@/lib/pose/draw";
+import { createLandmarkBuffer, prepareDisplayTrack, sampleTrack } from "@/lib/pose/playback";
 import type { RoutineTemplate } from "@/lib/pose/types";
+
+export type ReferenceView = "skeleton" | "video" | "overlay";
+
+export interface RoutineVideo {
+  src: string;
+  mime: string;
+  /** 视频第 0 秒对应模板的 -offsetMs：模板 t 对应视频 (t + offsetMs) / 1000 秒 */
+  offsetMs: number;
+}
 
 export interface ReferencePlayerProps {
   template: RoutineTemplate;
-  /** 受控时间（毫秒）。传了就按这个时间画，不自己走时钟 */
   timeMs?: number;
-  /** 未传 timeMs 时是否自动循环播放 */
+  clock?: () => number;
   autoplay?: boolean;
+  playing?: boolean;
+  rate?: number;
+  seek?: { t: number; key: number };
+  loop?: boolean;
+  video?: RoutineVideo | null;
+  view?: ReferenceView;
   mirror?: boolean;
   className?: string;
-  /** 左上角标签；传 null 不显示 */
   label?: string | null;
-  /** 骨架画法 */
   drawStyle?: SkeletonStyle;
-  /** 背景色（画中画小窗用深色，主画面用黑色） */
   background?: string;
-  /** 去掉圆角与描边（铺满视口时用） */
   bare?: boolean;
+  highlight?: JointHighlight;
+  onTime?: (ms: number) => void;
 }
+
+const SYNC_SEEK_MS = 120;
+const SYNC_NUDGE_MS = 40;
 
 export function ReferencePlayer({
   template,
   timeMs,
+  clock,
   autoplay = true,
+  playing = true,
+  rate = 1,
+  seek,
+  loop = true,
+  video = null,
+  view = "skeleton",
   mirror = false,
   className = "",
   label = "标准动作",
-  drawStyle = "stick",
+  drawStyle = "skin",
   background = "#000",
   bare = false,
+  highlight,
+  onTime,
 }: ReferencePlayerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const templateRef = useRef(template);
-  const timeRef = useRef(timeMs ?? 0);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const [videoFailed, setVideoFailed] = useState(false);
 
-  useEffect(() => {
-    templateRef.current = template;
-  }, [template]);
+  const track = useMemo(() => prepareDisplayTrack(template), [template]);
+  const duration = Math.max(1, template.durationMs);
 
+  const hasVideo = !!video && !videoFailed;
+  const effView: ReferenceView = hasVideo ? view : "skeleton";
+  const showVideo = effView !== "skeleton";
+
+  // 所有会变的输入放进 ref：rAF 循环只建一次，不随 props 重启
+  const live = useRef({
+    timeMs, clock, autoplay, playing, rate, loop, video, effView, mirror,
+    drawStyle, highlight, onTime, track, duration, meta: template.meta,
+  });
+  live.current = {
+    timeMs, clock, autoplay, playing, rate, loop, video, effView, mirror,
+    drawStyle, highlight, onTime, track, duration, meta: template.meta,
+  };
+
+  const internalRef = useRef(0);
+  const pendingSeekRef = useRef<number | null>(null);
   useEffect(() => {
-    timeRef.current = timeMs ?? 0;
-  }, [timeMs]);
+    if (seek) pendingSeekRef.current = Math.min(Math.max(0, seek.t), duration);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [seek?.key]);
+
+  useEffect(() => setVideoFailed(false), [video?.src]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -62,75 +112,139 @@ export function ReferencePlayer({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    const draw = (t: number) => {
-      const tpl = templateRef.current;
-      const { videoW, videoH } = tpl.meta;
-      const view = fitCanvasToContain(canvas, ctx, videoW, videoH);
-      clearAll(ctx, canvas);
-      if (!view) return;
-
-      const idx = Math.min(
-        tpl.frameCount - 1,
-        Math.max(0, Math.round((t / 1000) * tpl.sampleFps))
-      );
-
-      /**
-       * 模板里可能有「没检出人」的空帧（录制时模型短暂丢了目标）。
-       * 直接 `return` 会闪一下空白，观感像卡帧——学生端小窗里尤其明显，
-       * 刚切过去正好撞上空帧，会以为画面坏了。
-       * 这里在附近找一个有效帧顶上，最多找 ±12 帧（10Hz 下约 1.2 秒）。
-       */
-      let lms = tpl.frames[idx];
-      if (!lms) {
-        for (let d = 1; d <= 12 && !lms; d += 1) {
-          lms = tpl.frames[idx - d] ?? tpl.frames[idx + d] ?? null;
-        }
-      }
-      if (!lms) return;
-
-      ctx.setTransform(view.a, 0, 0, view.a, view.e, view.f);
-      drawSkeleton(ctx, lms, { width: view.vw, height: view.vh, style: drawStyle });
-    };
-
-    // 受控模式：只在时间变化时重绘
-    if (timeMs !== undefined) {
-      draw(timeMs);
-      const ro = new ResizeObserver(() => draw(timeRef.current));
-      ro.observe(canvas);
-      return () => ro.disconnect();
-    }
-
-    if (!autoplay) {
-      draw(0);
-      const ro = new ResizeObserver(() => draw(timeRef.current));
-      ro.observe(canvas);
-      return () => ro.disconnect();
-    }
-
+    const buffer = createLandmarkBuffer();
     let raf = 0;
-    const started = performance.now();
-    const duration = Math.max(1, template.durationMs);
-    const loop = (now: number) => {
-      const t = (now - started) % duration;
-      timeRef.current = t;
-      draw(t);
-      raf = requestAnimationFrame(loop);
+    let lastNow = 0;
+    let lastReport = -1e9;
+
+    const syncVideo = (v: HTMLVideoElement, tplT: number, advancing: boolean, offsetMs: number) => {
+      if (v.readyState < 1) return;
+      const want = (tplT + offsetMs) / 1000;
+      const drift = (v.currentTime - want) * 1000;
+      if (Math.abs(drift) > SYNC_SEEK_MS) {
+        v.currentTime = Math.max(0, want);
+        v.playbackRate = 1;
+      } else if (advancing && Math.abs(drift) > SYNC_NUDGE_MS) {
+        v.playbackRate = drift > 0 ? 0.97 : 1.03;
+      } else if (advancing) {
+        v.playbackRate = 1;
+      }
+      if (advancing && v.paused) void v.play().catch(() => undefined);
+      if (!advancing && !v.paused) v.pause();
     };
-    raf = requestAnimationFrame(loop);
+
+    const frame = (now: number) => {
+      raf = requestAnimationFrame(frame);
+      const p = live.current;
+      const dt = lastNow ? Math.min(100, now - lastNow) : 0;
+      lastNow = now;
+      const v = videoRef.current;
+      const videoActive = !!v && !!p.video && p.effView !== "skeleton";
+      const offsetMs = p.video?.offsetMs ?? 0;
+
+      // ── 1. 取当前模板时间 ──
+      let t: number;
+      if (p.timeMs !== undefined) {
+        t = p.timeMs;
+        if (videoActive && v) syncVideo(v, t, false, offsetMs);
+      } else if (p.clock) {
+        const next = p.clock();
+        const advancing = Math.abs(next - internalRef.current) > 0.5;
+        t = next;
+        internalRef.current = next;
+        if (videoActive && v) syncVideo(v, t, advancing, offsetMs);
+      } else {
+        const runInternal = p.autoplay && p.playing;
+        const seekTo = pendingSeekRef.current;
+        if (seekTo !== null) {
+          pendingSeekRef.current = null;
+          internalRef.current = seekTo;
+          if (videoActive && v && v.readyState >= 1) v.currentTime = (seekTo + offsetMs) / 1000;
+        }
+        if (videoActive && v && v.readyState >= 2) {
+          // 视频就是时钟
+          v.playbackRate = p.rate;
+          if (runInternal && v.paused && !v.ended) void v.play().catch(() => undefined);
+          if (!runInternal && !v.paused) v.pause();
+          let vt = v.currentTime * 1000 - offsetMs;
+          if (vt >= p.duration || v.ended) {
+            if (p.loop && runInternal) {
+              v.currentTime = offsetMs / 1000;
+              vt = 0;
+            } else {
+              vt = Math.min(vt, p.duration);
+            }
+          }
+          internalRef.current = Math.max(0, vt);
+        } else if (runInternal) {
+          let next = internalRef.current + dt * p.rate;
+          if (next >= p.duration) next = p.loop ? next % p.duration : p.duration;
+          internalRef.current = next;
+        }
+        t = internalRef.current;
+      }
+
+      if (p.onTime && Math.abs(now - lastReport) >= 250) {
+        lastReport = now;
+        p.onTime(t);
+      }
+
+      // ── 2. 画骨架（纯视频视图不画） ──
+      const view = fitCanvasToContain(canvas, ctx, p.meta.videoW, p.meta.videoH);
+      clearAll(ctx, canvas);
+      if (!view || p.effView === "video") return;
+      if (!sampleTrack(p.track, t, buffer)) return;
+      ctx.setTransform(view.a, 0, 0, view.a, view.e, view.f);
+      drawSkeleton(ctx, buffer, {
+        width: view.vw,
+        height: view.vh,
+        // 叠在真人上用线条，不用实心人形，否则会把老师挡住
+        style: p.effView === "overlay" ? "stick" : p.drawStyle,
+        highlight: p.highlight,
+        time: now,
+      });
+    };
+
+    raf = requestAnimationFrame(frame);
     return () => cancelAnimationFrame(raf);
-  }, [template, timeMs, autoplay, drawStyle]);
+  }, []);
+
+  // 切回纯骨架时暂停视频，省解码
+  useEffect(() => {
+    const v = videoRef.current;
+    if (v && !showVideo && !v.paused) v.pause();
+  }, [showVideo]);
 
   return (
     <div
       className={`relative overflow-hidden ${bare ? "" : "rounded-card border border-line"} ${className}`}
-      style={{ background }}
+      style={{ background: showVideo ? "#000" : background }}
     >
-      <div className={`h-full w-full ${mirror ? "[transform:scaleX(-1)]" : ""}`}>
-        <canvas ref={canvasRef} className="block h-full w-full" />
+      <div className={`relative h-full w-full ${mirror ? "[transform:scaleX(-1)]" : ""}`}>
+        {video && !videoFailed && (
+          <video
+            ref={videoRef}
+            src={video.src}
+            muted
+            playsInline
+            preload="auto"
+            disablePictureInPicture
+            className={`absolute inset-0 h-full w-full object-contain transition-opacity duration-300 ${
+              showVideo ? "opacity-100" : "opacity-0"
+            }`}
+            onError={() => setVideoFailed(true)}
+          />
+        )}
+        <canvas ref={canvasRef} data-reference-canvas="" className="absolute inset-0 block h-full w-full" />
       </div>
       {label && (
         <span className="pointer-events-none absolute left-2 top-2 rounded-full bg-black/55 px-2 py-[2px] text-[11px] font-bold text-white backdrop-blur-sm">
           {label}
+        </span>
+      )}
+      {video && videoFailed && view !== "skeleton" && (
+        <span className="pointer-events-none absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-[2px] text-[10.5px] text-white/80 backdrop-blur-sm">
+          视频无法在本设备播放，已显示骨架
         </span>
       )}
     </div>

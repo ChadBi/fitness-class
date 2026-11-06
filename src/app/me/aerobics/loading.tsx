@@ -10,6 +10,11 @@ export default function Loading() {
         {Array.from({ length: 3 }).map((_, i) => (
           <div key={i} className="card px-4 py-3.5">
             <Sk className="h-3.5 w-32" />
+            {/* 「含示范视频 / 仅骨架」+ 帧率两个标签 */}
+            <div className="mt-2.5 flex gap-1.5">
+              <Sk className="h-[18px] w-16 rounded-[5px]" />
+              <Sk className="h-[18px] w-14 rounded-[5px]" />
+            </div>
             <Sk className="mt-2.5 h-2.5 w-full" />
             <Sk className="mt-1.5 h-2.5 w-2/3" />
           </div>

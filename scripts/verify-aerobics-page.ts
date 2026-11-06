@@ -133,15 +133,17 @@ async function main() {
     const startBtn = page.getByRole("button", { name: /打开摄像头/ }).first();
     await startBtn.waitFor({ state: "visible", timeout: 30_000 }).catch(() => {});
 
+    // 摄像头没开时训练页不挂载 PoseStage（不占位置），所以不能用「摄像头未开启」文案判断是否点过；
+    // 以「打开摄像头」按钮还在、且没有出现模型/摄像头就绪信号为准。
     for (let attempt = 1; attempt <= 4; attempt += 1) {
-      if ((await startBtn.count()) === 0) break;
-      const t = await page.locator("body").innerText().catch(() => "");
-      if (!/摄像头未开启/.test(t)) break;
-
+      const btn = page.getByRole("button", { name: /打开摄像头/ }).first();
+      if ((await btn.count()) === 0) break;
       console.log(`点击「打开摄像头」（第 ${attempt} 次）…`);
-      await startBtn.click({ timeout: 10_000 }).catch(() => {});
-      // 给 hydration + 授权回调一点时间
+      await btn.click({ timeout: 10_000 }).catch(() => {});
+      // 给 hydration + 授权回调 + 组件挂载一点时间
       await page.waitForTimeout(2500);
+      const mounted = await page.locator("[data-pose-ready]").count();
+      if (mounted > 0) break;
     }
 
     // 3. 等模型加载（最多 150 秒）。
@@ -156,6 +158,11 @@ async function main() {
       lastStage = m ? m[0] : "";
       if (/加载失败|无法访问摄像头|不支持 WebAssembly/.test(t)) break;
       if (/(GPU|CPU)[\s\S]{0,20}\d+\/33\s*点/.test(t)) {
+        ready = true;
+        break;
+      }
+      // 沉浸式训练页关了 HUD，用 PoseStage 的 data 钩子判断
+      if (await page.locator('[data-pose-ready="true"]').count()) {
         ready = true;
         break;
       }

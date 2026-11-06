@@ -19,6 +19,11 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { FlipHorizontal } from "@phosphor-icons/react/dist/csr/FlipHorizontal";
+import { Pause } from "@phosphor-icons/react/dist/csr/Pause";
+import { Play } from "@phosphor-icons/react/dist/csr/Play";
+import { SpeakerHigh } from "@phosphor-icons/react/dist/csr/SpeakerHigh";
+import { SpeakerSlash } from "@phosphor-icons/react/dist/csr/SpeakerSlash";
 import { submitAerobicSession } from "@/app/me/aerobics/[routineId]/actions";
 import { SCORE_SAMPLE_FPS, SCORING_VERSION } from "@/lib/pose/config";
 import { extractFeatures } from "@/lib/pose/features";
@@ -36,7 +41,10 @@ import type {
 import type { NormFrame } from "@/lib/pose/resample";
 import { LiveFeedback } from "./live-feedback";
 import { PoseStage, type LiveFrame, type PoseStats } from "./pose-stage";
-import { ReferencePlayer } from "./reference-player";
+import { playCue, unlockCues } from "@/lib/pose/cue";
+import type { JointHighlight } from "@/lib/pose/draw";
+import { ReferenceViewToggle, useReferencePrefs } from "./reference-controls";
+import { ReferencePlayer, type RoutineVideo } from "./reference-player";
 import { SessionReport } from "./session-report";
 import { stageBtn, stageBtnGhost, stageBtnPrimary, useImmersive } from "./use-immersive";
 
@@ -49,7 +57,11 @@ export interface RoutineBrief {
   templateVersion: number;
   segments: RoutineSegment[];
   meta: TemplateMeta;
+  /** 老师示范视频；录制时未保存则为 null */
+  video: RoutineVideo | null;
 }
+
+export type { RoutineVideo };
 
 type Phase = "idle" | "loading" | "countdown" | "arming" | "running" | "scoring" | "done";
 
@@ -80,8 +92,22 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
   const [templateLoading, setTemplateLoading] = useState(false);
   const [templateFeatures, setTemplateFeatures] = useState<FrameFeatures[] | null>(null);
 
-  /** false = 主画面是学生自己；true = 主画面是标准动作 */
-  const [showReferenceMain, setShowReferenceMain] = useState(false);
+  /**
+   * false = 主画面是学生自己；true = 主画面是标准动作。
+   * 没开摄像头时学生画面是黑的，所以先让标准动作占主画面（预习）；开摄像头后切回学生。
+   */
+  const [showReferenceMain, setShowReferenceMain] = useState(true);
+  const prefs = useReferencePrefs(!!routine.video);
+  /** 预习：播放/暂停、当前时间（4Hz 回报）、跳转请求 */
+  const [previewPlaying, setPreviewPlaying] = useState(true);
+  const [previewTime, setPreviewTime] = useState(0);
+  const [seekReq, setSeekReq] = useState<{ t: number; key: number } | undefined>(undefined);
+  /** 训练时钟：开始帧的 performance.now()；评分阶段冻结在结束时刻 */
+  const startPerfRef = useRef(0);
+  const frozenRef = useRef<number | null>(null);
+  const segIndexRef = useRef(-1);
+  const soundRef = useRef(prefs.sound);
+  soundRef.current = prefs.sound;
 
   const framesRef = useRef<NormFrame[]>([]);
   const runningRef = useRef(false);
@@ -98,6 +124,8 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
   const countdownTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const segments = useMemo(() => routine.segments ?? [], [routine.segments]);
+  const segmentsRef = useRef(segments);
+  segmentsRef.current = segments;
 
   const progress = Math.min(1, elapsed / Math.max(1, routine.durationMs));
   const currentSegment = segmentAt(segments, elapsed);
@@ -173,6 +201,9 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
       startPendingRef.current = false;
       runningRef.current = true;
       startRef.current = f.t;
+      startPerfRef.current = performance.now();
+      frozenRef.current = null;
+      segIndexRef.current = 0;
       framesRef.current = [];
       lastUiRef.current = 0;
       lastHintRef.current = 0;
@@ -211,10 +242,23 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
       setElapsed(rel);
     }
 
+    // 段落切换提示音（按时间推算的段落，和进度条同一口径）
+    const segs = segmentsRef.current;
+    if (segs.length > 1) {
+      let idx = segs.findIndex((s) => rel >= s.startMs && rel < s.endMs);
+      if (idx < 0) idx = segs.length - 1;
+      if (idx !== segIndexRef.current) {
+        segIndexRef.current = idx;
+        if (soundRef.current && rel < routine.durationMs) playCue("segment");
+      }
+    }
+
     // 超出模板时长 2 秒自动收尾，避免学生做完还在空跑
     if (!autoStopRef.current && rel > routine.durationMs + 2000) {
       autoStopRef.current = true;
       runningRef.current = false;
+      frozenRef.current = rel;
+      if (soundRef.current) playCue("end");
       setPhase("scoring");
     }
   }, [routine.durationMs]);
@@ -222,6 +266,8 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
   /* ─────────────────── 开始 / 结束 ─────────────────── */
 
   const beginCountdown = useCallback(async () => {
+    // 必须在点击手势里解锁音频；声音关闭时不创建 AudioContext
+    if (soundRef.current) unlockCues();
     const ok = await loadTemplate();
     if (!ok) return;
 
@@ -231,6 +277,7 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
     setHints([]);
     setPhase("countdown");
     setCountdown(3);
+    if (soundRef.current) playCue("tick");
 
     let n = 3;
     if (countdownTimerRef.current) clearInterval(countdownTimerRef.current);
@@ -241,9 +288,11 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
         countdownTimerRef.current = null;
         setCountdown(0);
         startPendingRef.current = true;
+        if (soundRef.current) playCue("go");
         setPhase("arming");
       } else {
         setCountdown(n);
+        if (soundRef.current) playCue("tick");
       }
     }, 1000);
   }, [loadTemplate]);
@@ -331,6 +380,8 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
 
   const stop = useCallback(() => {
     runningRef.current = false;
+    frozenRef.current = currentRelRef.current;
+    if (soundRef.current) playCue("end");
     setPhase("scoring");
   }, []);
 
@@ -339,6 +390,8 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
     startPendingRef.current = false;
     framesRef.current = [];
     currentRelRef.current = 0;
+    frozenRef.current = null;
+    startPerfRef.current = 0;
     // 「再练一次」必须同时清掉这两个标记，否则第二轮不会评分、也不会自动收尾
     scoredRef.current = false;
     autoStopRef.current = false;
@@ -357,9 +410,37 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
     };
   }, []);
 
+  /* ─────────────────── 时钟与标注 ─────────────────── */
+
+  /**
+   * 训练时钟，供标准动作播放器每帧读取。
+   * 不能用 elapsed：它 4Hz 才更新一次，拿它驱动画面就只有 4 帧/秒。
+   * 开始帧之前（倒计时）停在 0，评分阶段冻结在结束时刻。
+   */
+  const trainingClock = useCallback(() => {
+    if (frozenRef.current !== null) return frozenRef.current;
+    if (!runningRef.current || startPerfRef.current === 0) return 0;
+    return performance.now() - startPerfRef.current;
+  }, []);
+
+  /** 实时提示 → 身体上的错误部位 */
+  const highlight = useMemo<JointHighlight | undefined>(() => {
+    if (hints.length === 0) return undefined;
+    const h: JointHighlight = {};
+    for (const x of hints) h[x.joint] = x.level;
+    return h;
+  }, [hints]);
+
+  // 摄像头开了就让学生自己占主画面；关掉后回到预习（标准动作占主画面）
+  useEffect(() => {
+    setShowReferenceMain(!cameraReady);
+  }, [cameraReady]);
+
   /* ─────────────────── 渲染 ─────────────────── */
 
   const running = phase === "running" || phase === "arming";
+  const session = phase === "countdown" || phase === "arming" || phase === "running" || phase === "scoring";
+  const previewing = !session && phase !== "done";
 
   if (phase === "done" && result) {
     return (
@@ -388,43 +469,69 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
     : "relative flex aspect-video w-full flex-col overflow-hidden rounded-card border border-line bg-black";
 
   /**
-   * 小窗位置：右上角，避开顶部条（顶栏按钮底边约 40px，这里再让出 24px）。
-   *
-   * 比例用 4:3 而不是 16:9：手机竖放和常见摄像头都是 4:3 上下，
-   * 塞进 16:9 的框里左右会留两条黑边，全身人形被压成中间一小条，
-   * 小窗就白开了。16:9 的摄像头放进 4:3 只是上下留一点边，影响小得多。
+   * 小窗：右上角，避开顶部条。比例 4:3——手机竖放和常见摄像头都接近 4:3，
+   * 塞进 16:9 的框里全身人形会被压成中间一小条。
    */
   const pipCls =
     "absolute right-3 top-16 z-20 w-[26%] max-w-[240px] aspect-[4/3] cursor-pointer overflow-hidden rounded-card border border-white/20 shadow-[0_18px_40px_-12px_rgb(0_0_0/0.8),0_0_0_1px_rgb(var(--c-glow)/0.18)] ring-1 ring-inset ring-white/5 transition-[border-color,box-shadow] duration-300 hover:border-brand/60 hover:shadow-[0_18px_40px_-12px_rgb(0_0_0/0.8),0_0_24px_-4px_rgb(var(--c-glow)/0.6)]";
 
+  const nextSegment = currentSegment ? segments[segments.indexOf(currentSegment) + 1] : undefined;
+  const iconBtn = `${stageBtnGhost} !px-2.5`;
+
   return (
     <div ref={ref} className={shell}>
       {/* ── 顶部条 ── */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-2 p-3">
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-2 bg-gradient-to-b from-black/55 to-transparent p-3 pb-6">
         <div className="pointer-events-auto flex min-w-0 items-center gap-2">
           <a href="/me/aerobics" className={stageBtnGhost}>
             ← 返回
           </a>
-          <span className="max-w-[46vw] truncate rounded-full border border-white/10 bg-black/45 px-3 py-1 text-[12px] font-semibold text-white/90 backdrop-blur-md">
+          <span className="max-w-[40vw] truncate rounded-full border border-white/10 bg-black/45 px-3 py-1 text-[12px] font-semibold text-white/90 backdrop-blur-md">
             {routine.name}
           </span>
+          {running && currentSegment && (
+            <span className="hidden max-w-[24vw] truncate rounded-full border border-brand/40 bg-brand/20 px-3 py-1 text-[12px] font-semibold text-white backdrop-blur-md sm:inline">
+              {currentSegment.name}
+            </span>
+          )}
         </div>
-        <button
-          type="button"
-          className={`pointer-events-auto shrink-0 ${stageBtnGhost}`}
-          onClick={toggleFullscreen}
-        >
-          {fullscreen ? "退出全屏" : "全屏"}
-        </button>
+        <div className="pointer-events-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+          <ReferenceViewToggle value={prefs.view} onChange={prefs.setView} hasVideo={!!routine.video} />
+          <button
+            type="button"
+            className={`${iconBtn} ${prefs.mirror ? "!border-brand/60 !bg-brand/25" : ""}`}
+            onClick={() => prefs.setMirror(!prefs.mirror)}
+            aria-pressed={prefs.mirror}
+            aria-label="镜像标准动作"
+            title="镜像标准动作：开启后老师的左手出现在画面左侧，和你照镜子的方向一致"
+          >
+            <FlipHorizontal size={16} weight="bold" />
+          </button>
+          <button
+            type="button"
+            className={iconBtn}
+            onClick={() => prefs.setSound(!prefs.sound)}
+            aria-pressed={prefs.sound}
+            aria-label={prefs.sound ? "关闭提示音" : "开启提示音"}
+            title={prefs.sound ? "提示音：开" : "提示音：关"}
+          >
+            {prefs.sound ? <SpeakerHigh size={16} weight="bold" /> : <SpeakerSlash size={16} weight="bold" />}
+          </button>
+          <button type="button" className={stageBtnGhost} onClick={toggleFullscreen}>
+            {fullscreen ? "退出全屏" : "全屏"}
+          </button>
+        </div>
       </div>
 
       {/* ── 两个图层：主画面 + 小窗，点击互换 ── */}
       <div className="relative min-h-0 flex-1">
-        {/* 学生自己 */}
+        {/* 学生自己：摄像头没开时整层隐藏（不挂载 PoseStage，不申请摄像头），
+            但保留 DOM 位置，避免兄弟节点顺序变化把参照播放器重新挂载 */}
         <div
-          className={showReferenceMain ? pipCls : "absolute inset-0 z-10"}
+          className={`${showReferenceMain ? pipCls : "absolute inset-0 z-10"} ${cameraOn ? "" : "hidden"}`}
           onClick={showReferenceMain ? () => setShowReferenceMain(false) : undefined}
         >
+          {cameraOn && (
           <PoseStage
             cameraOn={cameraOn}
             // 摄像头一开就推理：学生能先看清自己有没有全身入镜
@@ -434,6 +541,7 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
             onError={(m) => m && setError(m)}
             onCameraReady={() => setCameraReady(true)}
             drawStyle="skin"
+            highlight={running ? highlight : undefined}
             bare
             hud={false}
             className="h-full w-full"
@@ -441,12 +549,30 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
               <>
                 {phase === "countdown" && (
                   <div className="absolute inset-0 flex items-center justify-center bg-[radial-gradient(closest-side,rgb(var(--c-glow)/0.22),rgb(0_0_0/0.5))]">
-                    <span
-                      key={countdown}
-                      className="num text-[120px] leading-none text-white [text-shadow:0_0_40px_rgb(var(--c-glow)/0.8)] motion-safe:animate-[rise_0.45s_var(--ease-out)]"
-                    >
-                      {countdown}
-                    </span>
+                    <div className="relative flex h-[200px] w-[200px] items-center justify-center">
+                      <svg viewBox="0 0 100 100" className="absolute inset-0 -rotate-90" aria-hidden="true">
+                        <circle cx="50" cy="50" r="46" fill="none" stroke="rgb(255 255 255 / 0.12)" strokeWidth="3" />
+                        <circle
+                          key={countdown}
+                          cx="50"
+                          cy="50"
+                          r="46"
+                          fill="none"
+                          stroke="rgb(var(--c-brand))"
+                          strokeWidth="3"
+                          strokeLinecap="round"
+                          pathLength={1}
+                          strokeDasharray="1 1"
+                          className="motion-safe:animate-[ring-drain_1s_linear_forwards] [filter:drop-shadow(0_0_6px_rgb(var(--c-glow)/0.9))]"
+                        />
+                      </svg>
+                      <span
+                        key={`n-${countdown}`}
+                        className="num text-[120px] leading-none text-white [text-shadow:0_0_40px_rgb(var(--c-glow)/0.8)] motion-safe:animate-[rise_0.45s_var(--ease-out)]"
+                      >
+                        {countdown}
+                      </span>
+                    </div>
                   </div>
                 )}
                 {phase === "arming" && (
@@ -465,6 +591,7 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
               </>
             }
           />
+          )}
           {showReferenceMain && (
             <span className="pointer-events-none absolute bottom-1.5 left-2 rounded-full bg-black/60 px-2 py-[2px] text-[10px] font-bold text-white backdrop-blur-sm">
               你（点击放大）
@@ -480,8 +607,15 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
           {template ? (
             <ReferencePlayer
               template={template}
-              timeMs={phase === "running" || phase === "scoring" ? elapsed : undefined}
-              autoplay={phase === "idle"}
+              clock={session ? trainingClock : undefined}
+              autoplay
+              playing={previewing ? previewPlaying : true}
+              rate={previewing ? prefs.rate : 1}
+              seek={seekReq}
+              onTime={previewing ? setPreviewTime : undefined}
+              video={routine.video}
+              view={prefs.view}
+              mirror={prefs.mirror}
               drawStyle="skin"
               bare
               label={null}
@@ -504,13 +638,13 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
 
         {/* 实时提示：主画面左下 */}
         {running && (
-          <div className="pointer-events-none absolute bottom-24 left-3 z-20 w-[min(88%,320px)]">
+          <div className="pointer-events-none absolute bottom-28 left-3 z-20 w-[min(88%,320px)]">
             <LiveFeedback hints={hints} active={running} detected={detected} />
           </div>
         )}
 
         {error && (
-          <div className="absolute inset-x-0 bottom-24 z-20 flex justify-center px-4">
+          <div className="absolute inset-x-0 bottom-28 z-20 flex justify-center px-4">
             <p className="max-w-[560px] rounded-card border border-white/15 bg-grade-fail/90 px-4 py-2 text-[12.5px] font-medium text-white shadow-[0_10px_30px_-8px_rgb(var(--c-fail)/0.7)] backdrop-blur-md">
               {error}
             </p>
@@ -519,23 +653,75 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
       </div>
 
       {/* ── 底部控制条 ── */}
-      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col items-center gap-2 bg-gradient-to-t from-black/85 to-transparent p-4 pt-10">
-        {running && (
-          <div className="w-[min(94%,720px)] space-y-1.5">
-            <div className="flex items-baseline justify-between text-[12px] text-white/85">
-              <span>
-                {currentSegment?.name ?? "—"}
-                <span className="ml-1.5 text-[11px] text-white/50">（按时间推算）</span>
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-30 flex flex-col items-center gap-2.5 bg-gradient-to-t from-black/85 via-black/55 to-transparent p-4 pt-12">
+        {previewing && template && (
+          <div className="pointer-events-auto w-[min(94%,760px)] space-y-2">
+            <div className="flex items-center gap-2 text-[12px] text-white/85">
+              <button
+                type="button"
+                className={iconBtn}
+                onClick={() => setPreviewPlaying((v) => !v)}
+                aria-label={previewPlaying ? "暂停预习" : "播放预习"}
+              >
+                {previewPlaying ? <Pause size={15} weight="fill" /> : <Play size={15} weight="fill" />}
+              </button>
+              <div className="inline-flex rounded-full border border-white/12 bg-black/45 p-[3px] backdrop-blur-md" role="radiogroup" aria-label="预习速度">
+                {[0.5, 1].map((r) => (
+                  <button
+                    key={r}
+                    type="button"
+                    role="radio"
+                    aria-checked={prefs.rate === r}
+                    onClick={() => prefs.setRate(r)}
+                    className={`rounded-full px-2.5 py-0.5 text-[11.5px] font-semibold transition-colors ${
+                      prefs.rate === r ? "bg-white/15 text-white" : "text-white/60 hover:text-white"
+                    }`}
+                  >
+                    {r === 0.5 ? "0.5×" : "1×"}
+                  </button>
+                ))}
+              </div>
+              <span className="text-white/55">预习</span>
+              <span className="num ml-auto text-[14px] text-white">
+                {formatClock(previewTime)} / {formatClock(routine.durationMs)}
               </span>
-              <span className="num text-[15px] text-white">
+            </div>
+            <SegmentTimeline
+              segments={segments}
+              durationMs={routine.durationMs}
+              timeMs={previewTime}
+              onSeek={(t) => {
+                setSeekReq({ t, key: Date.now() });
+                setPreviewTime(t);
+              }}
+            />
+          </div>
+        )}
+
+        {running && (
+          <div className="w-[min(94%,760px)] space-y-1.5">
+            <div className="flex items-baseline justify-between gap-3 text-[12px] text-white/85">
+              <span className="min-w-0 truncate">
+                {currentSegment?.name ?? "—"}
+                {nextSegment && <span className="ml-2 text-[11px] text-white/50">下一段：{nextSegment.name}</span>}
+                <span className="ml-1.5 text-[11px] text-white/40">（按时间推算）</span>
+              </span>
+              <span className="num shrink-0 text-[15px] text-white">
                 {formatClock(elapsed)} / {formatClock(routine.durationMs)}
               </span>
             </div>
-            <div className="h-1.5 rounded-full bg-white/15 ring-1 ring-inset ring-white/10">
+            <div className="relative h-1.5 rounded-full bg-white/15 ring-1 ring-inset ring-white/10">
               <div
                 className="h-full rounded-full bg-gradient-to-r from-brand-dark to-brand shadow-[0_0_12px_rgb(var(--c-glow)/0.8)] transition-[width] duration-200"
                 style={{ width: `${progress * 100}%` }}
               />
+              {segments.slice(1).map((s) => (
+                <span
+                  key={s.startMs}
+                  className="absolute top-1/2 h-3 w-[2px] -translate-y-1/2 rounded-full bg-white/50"
+                  style={{ left: `${(s.startMs / Math.max(1, routine.durationMs)) * 100}%` }}
+                />
+              ))}
             </div>
             {stats && (
               <p className="text-[10.5px] text-white/45">
@@ -583,6 +769,86 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
           ) : null}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** 按段着色的可拖动时间轴；段名可点，直接跳到该段开头 */
+function SegmentTimeline({
+  segments,
+  durationMs,
+  timeMs,
+  onSeek,
+}: {
+  segments: RoutineSegment[];
+  durationMs: number;
+  timeMs: number;
+  onSeek: (t: number) => void;
+}) {
+  const total = Math.max(1, durationMs);
+  const seekFromEvent = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    onSeek(Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) * total);
+  };
+  return (
+    <div className="space-y-1.5">
+      <div
+        role="slider"
+        aria-label="预习进度"
+        aria-valuemin={0}
+        aria-valuemax={Math.round(total / 1000)}
+        aria-valuenow={Math.round(timeMs / 1000)}
+        tabIndex={0}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowRight") onSeek(Math.min(total, timeMs + 2000));
+          if (e.key === "ArrowLeft") onSeek(Math.max(0, timeMs - 2000));
+        }}
+        className="relative h-7 w-full cursor-pointer touch-none overflow-hidden rounded-lg bg-white/10 ring-1 ring-inset ring-white/10"
+        onPointerDown={(e) => {
+          e.currentTarget.setPointerCapture(e.pointerId);
+          seekFromEvent(e);
+        }}
+        onPointerMove={(e) => {
+          if (e.buttons & 1) seekFromEvent(e);
+        }}
+      >
+        {segments.map((s, i) => (
+          <div
+            key={`${s.startMs}-${i}`}
+            className={`absolute inset-y-0 border-r border-black/30 ${i % 2 ? "bg-brand/30" : "bg-brand/[0.16]"}`}
+            style={{ left: `${(s.startMs / total) * 100}%`, width: `${((s.endMs - s.startMs) / total) * 100}%` }}
+          />
+        ))}
+        <div
+          className="absolute inset-y-0 left-0 bg-white/10"
+          style={{ width: `${(Math.min(timeMs, total) / total) * 100}%` }}
+        />
+        <div
+          className="absolute inset-y-0 w-[2px] bg-white shadow-[0_0_10px_rgb(var(--c-glow)/0.9)]"
+          style={{ left: `${(Math.min(timeMs, total) / total) * 100}%` }}
+        />
+      </div>
+      {segments.length > 1 && (
+        <div className="flex gap-1.5 overflow-x-auto pb-0.5 [scrollbar-width:none]">
+          {segments.map((s, i) => {
+            const on = timeMs >= s.startMs && timeMs < s.endMs;
+            return (
+              <button
+                key={`chip-${s.startMs}-${i}`}
+                type="button"
+                onClick={() => onSeek(s.startMs)}
+                className={`shrink-0 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
+                  on
+                    ? "border-brand/60 bg-brand/25 text-white"
+                    : "border-white/10 bg-black/35 text-white/65 hover:text-white"
+                }`}
+              >
+                {s.name}
+              </button>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -273,6 +273,16 @@ model AerobicRoutine {
   /// 模板版本，改一次加一，历史记录据此区分口径
   templateVersion Int @default(1)
 
+  /// 教师真人示范视频（可选）。文件存服务器本地磁盘 MEDIA_DIR/routines/，库里只记相对路径。
+  /// 全部可空 / 有默认值：旧镜像在新表结构上照常运行。
+  videoPath       String?
+  /// 完整 MIME，可能带 codecs 参数，如 video/webm;codecs=vp9
+  videoMime       String?
+  videoBytes      Int?
+  /// 视频相对关键点时间轴的偏移（毫秒）：视频第 offset 毫秒对应关键点 t=0
+  videoOffsetMs   Int       @default(0)
+  videoUploadedAt DateTime?
+
   sessions AerobicSession[]
 
   createdAt DateTime @default(now())

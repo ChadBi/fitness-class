@@ -90,6 +90,10 @@ COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/.prisma ./node_modules/.prisma
 COPY --from=builder --chown=nextjs:nodejs /app/node_modules/@prisma ./node_modules/@prisma
 
+# 示范视频目录（compose 挂数据卷 media:/app/media）。
+# 命名卷首次挂载时会继承镜像里这个目录的属主，所以必须在这里先建好并交给 nextjs。
+RUN mkdir -p /app/media && chown nextjs:nodejs /app/media
+
 USER nextjs
 EXPOSE 3000
 
