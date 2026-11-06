@@ -87,10 +87,10 @@ export function useImmersive(initial = true): ImmersiveApi {
 
 /** 舞台上的深色悬浮按钮样式，避免和浅色主题的 btn-* 打架 */
 export const stageBtn =
-  "inline-flex select-none items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[13px] font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] backdrop-blur-md transition duration-200 hover:border-white/25 hover:bg-white/20 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45";
+  "inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-white/15 bg-white/10 px-4 py-2 text-[13px] font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.12)] backdrop-blur-md transition duration-200 hover:border-white/25 hover:bg-white/20 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45";
 
 export const stageBtnPrimary =
   "inline-flex select-none items-center justify-center gap-1.5 rounded-full bg-gradient-to-b from-brand to-brand-dark px-5 py-2.5 text-[14px] font-semibold text-white shadow-[inset_0_1px_0_rgb(255_255_255/0.25),0_8px_24px_-6px_rgb(var(--c-glow)/0.7)] transition duration-200 hover:brightness-110 hover:shadow-[inset_0_1px_0_rgb(255_255_255/0.3),0_10px_32px_-6px_rgb(var(--c-glow)/0.85)] active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 disabled:shadow-none";
 
 export const stageBtnGhost =
-  "inline-flex select-none items-center justify-center gap-1.5 rounded-full border border-white/20 bg-black/30 px-3.5 py-1.5 text-[12px] font-medium text-white/85 backdrop-blur-md transition duration-200 hover:border-white/35 hover:bg-white/12 hover:text-white active:scale-[0.97]";
+  "inline-flex shrink-0 select-none items-center justify-center gap-1.5 whitespace-nowrap rounded-full border border-white/20 bg-black/30 px-3.5 py-1.5 text-[12px] font-medium text-white/85 backdrop-blur-md transition duration-200 hover:border-white/35 hover:bg-white/12 hover:text-white active:scale-[0.97]";

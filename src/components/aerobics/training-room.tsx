@@ -481,12 +481,13 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
   return (
     <div ref={ref} className={shell}>
       {/* ── 顶部条 ── */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-2 bg-gradient-to-b from-black/55 to-transparent p-3 pb-6">
-        <div className="pointer-events-auto flex min-w-0 items-center gap-2">
+      {/* 手机窄屏时控件换行到第二行，不挤压「返回」按钮 */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5 bg-gradient-to-b from-black/55 to-transparent p-3 pb-6">
+        <div className="pointer-events-auto flex min-w-0 shrink-0 items-center gap-2">
           <a href="/me/aerobics" className={stageBtnGhost}>
             ← 返回
           </a>
-          <span className="max-w-[40vw] truncate rounded-full border border-white/10 bg-black/45 px-3 py-1 text-[12px] font-semibold text-white/90 backdrop-blur-md">
+          <span className="hidden max-w-[32vw] truncate rounded-full border border-white/10 bg-black/45 px-3 py-1 text-[12px] font-semibold text-white/90 backdrop-blur-md sm:inline-block">
             {routine.name}
           </span>
           {running && currentSegment && (
@@ -495,7 +496,7 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
             </span>
           )}
         </div>
-        <div className="pointer-events-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
+        <div className="pointer-events-auto ml-auto flex shrink-0 flex-wrap items-center justify-end gap-1.5">
           <ReferenceViewToggle value={prefs.view} onChange={prefs.setView} hasVideo={!!routine.video} />
           <button
             type="button"
