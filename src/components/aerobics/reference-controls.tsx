@@ -14,7 +14,10 @@ interface Stored {
   view?: ReferenceView;
   mirror?: boolean;
   rate?: number;
+  /** 训练提示音（倒计时/开始/段落切换） */
   sound?: boolean;
+  /** 示范视频自带的声音 */
+  videoSound?: boolean;
 }
 
 function read(): Stored {
@@ -56,6 +59,9 @@ export function useReferencePrefs(hasVideo: boolean) {
     setRate: useCallback((v: number) => update({ rate: v === 0.5 ? 0.5 : 1 }), [update]),
     sound: stored.sound ?? true,
     setSound: useCallback((v: boolean) => update({ sound: v }), [update]),
+    /** 默认关闭：浏览器不允许有声自动播放，点一下才开 */
+    videoSound: stored.videoSound ?? false,
+    setVideoSound: useCallback((v: boolean) => update({ videoSound: v }), [update]),
   };
 }
 

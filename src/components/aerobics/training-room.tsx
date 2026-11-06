@@ -22,6 +22,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FlipHorizontal } from "@phosphor-icons/react/dist/csr/FlipHorizontal";
 import { Pause } from "@phosphor-icons/react/dist/csr/Pause";
 import { Play } from "@phosphor-icons/react/dist/csr/Play";
+import { MusicNotes } from "@phosphor-icons/react/dist/csr/MusicNotes";
 import { SpeakerHigh } from "@phosphor-icons/react/dist/csr/SpeakerHigh";
 import { SpeakerSlash } from "@phosphor-icons/react/dist/csr/SpeakerSlash";
 import { submitAerobicSession } from "@/app/me/aerobics/[routineId]/actions";
@@ -513,11 +514,23 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
             className={iconBtn}
             onClick={() => prefs.setSound(!prefs.sound)}
             aria-pressed={prefs.sound}
-            aria-label={prefs.sound ? "关闭提示音" : "开启提示音"}
-            title={prefs.sound ? "提示音：开" : "提示音：关"}
+            aria-label={prefs.sound ? "关闭训练提示音" : "开启训练提示音"}
+            title={prefs.sound ? "训练提示音：开（倒计时、开始、段落切换）" : "训练提示音：关"}
           >
             {prefs.sound ? <SpeakerHigh size={16} weight="bold" /> : <SpeakerSlash size={16} weight="bold" />}
           </button>
+          {routine.video && (
+            <button
+              type="button"
+              className={`${iconBtn} ${prefs.videoSound ? "!border-brand/60 !bg-brand/25" : ""}`}
+              onClick={() => prefs.setVideoSound(!prefs.videoSound)}
+              aria-pressed={prefs.videoSound}
+              aria-label={prefs.videoSound ? "关闭示范视频声音" : "开启示范视频声音"}
+              title={prefs.videoSound ? "示范视频声音：开" : "示范视频声音：关（点一下播放示范视频原声）"}
+            >
+              <MusicNotes size={16} weight="bold" />
+            </button>
+          )}
           <button type="button" className={stageBtnGhost} onClick={toggleFullscreen}>
             {fullscreen ? "退出全屏" : "全屏"}
           </button>
@@ -617,6 +630,7 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
               video={routine.video}
               view={prefs.view}
               mirror={prefs.mirror}
+              sound={prefs.videoSound}
               drawStyle="skin"
               bare
               label={null}

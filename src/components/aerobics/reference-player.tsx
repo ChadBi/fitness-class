@@ -51,6 +51,11 @@ export interface ReferencePlayerProps {
   bare?: boolean;
   highlight?: JointHighlight;
   onTime?: (ms: number) => void;
+  /**
+   * 是否播放示范视频自带的声音。默认静音：
+   * 浏览器不允许有声自动播放，必须由用户点一下（那个点击就是激活手势）。
+   */
+  sound?: boolean;
 }
 
 const SYNC_SEEK_MS = 120;
@@ -75,15 +80,19 @@ export function ReferencePlayer({
   bare = false,
   highlight,
   onTime,
+  sound = false,
 }: ReferencePlayerProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const [videoFailed, setVideoFailed] = useState(false);
+  /** 视频是否已经能出画面（没缓冲完时显示「加载中」，避免看着像坏了） */
+  const [videoReady, setVideoReady] = useState(false);
 
   const track = useMemo(() => prepareDisplayTrack(template), [template]);
   const duration = Math.max(1, template.durationMs);
 
   const hasVideo = !!video && !videoFailed;
+  // 视频放不了（编码不支持/网络失败/文件缺失）时自动退回骨架，别让学生对着黑屏
   const effView: ReferenceView = hasVideo ? view : "skeleton";
   const showVideo = effView !== "skeleton";
 
@@ -104,7 +113,10 @@ export function ReferencePlayer({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [seek?.key]);
 
-  useEffect(() => setVideoFailed(false), [video?.src]);
+  useEffect(() => {
+    setVideoFailed(false);
+    setVideoReady(false);
+  }, [video?.src]);
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -225,7 +237,7 @@ export function ReferencePlayer({
           <video
             ref={videoRef}
             src={video.src}
-            muted
+            muted={!sound}
             playsInline
             preload="auto"
             disablePictureInPicture
@@ -233,6 +245,9 @@ export function ReferencePlayer({
               showVideo ? "opacity-100" : "opacity-0"
             }`}
             onError={() => setVideoFailed(true)}
+            onLoadedData={() => setVideoReady(true)}
+            onCanPlay={() => setVideoReady(true)}
+            onEmptied={() => setVideoReady(false)}
           />
         )}
         <canvas ref={canvasRef} data-reference-canvas="" className="absolute inset-0 block h-full w-full" />
@@ -242,9 +257,18 @@ export function ReferencePlayer({
           {label}
         </span>
       )}
-      {video && videoFailed && view !== "skeleton" && (
-        <span className="pointer-events-none absolute bottom-2 right-2 rounded-full bg-black/60 px-2 py-[2px] text-[10.5px] text-white/80 backdrop-blur-sm">
-          视频无法在本设备播放，已显示骨架
+      {video && !videoFailed && showVideo && !videoReady && (
+        <span className="pointer-events-none absolute inset-0 flex items-center justify-center">
+          <span className="rounded-full bg-black/55 px-3 py-1.5 text-[12px] text-white/85 backdrop-blur-sm">
+            真人视频加载中…
+          </span>
+        </span>
+      )}
+      {video && videoFailed && (
+        <span className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+          <span className="rounded-full bg-black/60 px-3 py-1.5 text-[11.5px] text-white/85 backdrop-blur-sm">
+            示范视频无法播放，已显示骨架
+          </span>
         </span>
       )}
     </div>

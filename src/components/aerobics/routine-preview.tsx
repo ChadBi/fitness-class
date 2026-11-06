@@ -11,6 +11,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowCounterClockwise } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
 import { ArrowsLeftRight } from "@phosphor-icons/react/dist/csr/ArrowsLeftRight";
+import { MusicNotes } from "@phosphor-icons/react/dist/csr/MusicNotes";
 import { Pause } from "@phosphor-icons/react/dist/csr/Pause";
 import { Play } from "@phosphor-icons/react/dist/csr/Play";
 import { formatClock, segmentAt } from "@/lib/pose/live";
@@ -120,6 +121,7 @@ export function RoutinePreview({
         video={video}
         view={view}
         mirror={prefs.mirror}
+        sound={prefs.videoSound}
         onTime={setTime}
         className={className}
         label={view === "skeleton" ? "模板回放" : view === "video" ? "真人示范" : "真人 + 骨架"}
@@ -206,6 +208,19 @@ export function RoutinePreview({
               <ArrowsLeftRight size={14} weight="bold" aria-hidden="true" />
               镜像
             </button>
+            {hasVideo && (
+              <button
+                type="button"
+                aria-pressed={prefs.videoSound}
+                onClick={() => prefs.setVideoSound(!prefs.videoSound)}
+                className={`${ctrlBtn} ${prefs.videoSound ? ctrlOn : ctrlIdle}`}
+                title={prefs.videoSound ? "关闭示范视频声音" : "播放示范视频原声"}
+                aria-label={prefs.videoSound ? "关闭示范视频声音" : "开启示范视频声音"}
+              >
+                <MusicNotes size={14} weight="bold" aria-hidden="true" />
+                原声
+              </button>
+            )}
           </div>
         </div>
       </div>
