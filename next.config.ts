@@ -6,6 +6,9 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // 容器内由 node server.js 启动，不依赖 next CLI
   poweredByHeader: false,
+  // PDF/DOCX 解析走原生 Node 模块，不进 webpack bundle：
+  // unpdf 内部用 import.meta.url 定位 pdfjs，被打包成 CJS 后会失效并告警。
+  serverExternalPackages: ["unpdf", "mammoth"],
   // 开发时那个悬浮的 Next 角标会压在训练页右上角的「退出全屏」上，
   // 自动化截图里也一直碍事。关掉。
   devIndicators: false,

@@ -12,6 +12,7 @@
 
 import fs from "node:fs";
 import path from "node:path";
+import type { MaterialExt } from "./exam/types";
 
 export const MEDIA_DIR = path.resolve(process.env.MEDIA_DIR?.trim() || path.join(process.cwd(), "media"));
 
@@ -180,4 +181,30 @@ export function parseRange(header: string | null | undefined, size: number): Ran
   if (start >= size) return { kind: "unsatisfiable" };
   if (end >= size) end = size - 1;
   return { kind: "partial", start, end };
+}
+
+/* ─────────────────────── 考试资料 ───────────────────────
+ *
+ * 与示范视频共用 MEDIA_DIR 卷但独立子目录，避免两套业务的临时文件混在一起。
+ * id 用 32 位小写 hex，仍受 assertMediaId 的白名单约束（防目录穿越）。
+ * 分片沿用 ≤8MB 的策略：nginx 12M 单请求上限 + middleware 10MB 截断都绕得开。
+ */
+
+export function examMaterialsDir(): string {
+  return path.join(MEDIA_DIR, "exam", "materials");
+}
+
+export function examMaterialRelPath(id: string, ext: MaterialExt): string {
+  assertMediaId(id);
+  return path.posix.join("exam", "materials", `${id}.${ext}`);
+}
+
+export function examMaterialPath(id: string, ext: MaterialExt): string {
+  return resolveMediaPath(examMaterialRelPath(id, ext));
+}
+
+/** 未完成的上传暂存文件 */
+export function examPartPath(id: string): string {
+  assertMediaId(id);
+  return path.join(examMaterialsDir(), `${id}.part`);
 }

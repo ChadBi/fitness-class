@@ -12,6 +12,7 @@ export function teacherNav(classId?: string): NavItem[] {
     );
   }
   items.push(
+    { href: "/teacher/exam", label: "考试与题库", icon: "exam" },
     { href: "/teacher/aerobics", label: "健美操训练", icon: "aerobics" },
     { href: "/teacher/settings", label: "设置", icon: "settings" }
   );
@@ -20,6 +21,7 @@ export function teacherNav(classId?: string): NavItem[] {
 
 export const studentNav: NavItem[] = [
   { href: "/me", label: "我的成绩", icon: "overview" },
+  { href: "/me/exam", label: "我的考试", icon: "exam" },
   { href: "/me/aerobics", label: "健美操训练", icon: "aerobics" },
   { href: "/me/advice", label: "我的建议", icon: "advice" },
   { href: "/me/settings", label: "账号设置", icon: "settings" },
@@ -30,4 +32,5 @@ export const adminNav: NavItem[] = [
   { href: "/admin/teachers", label: "教师管理", icon: "users" },
   { href: "/admin/audit", label: "操作审计", icon: "overview" },
   { href: "/admin/demo", label: "演示数据", icon: "demo" },
+  { href: "/admin/exam", label: "考试概览", icon: "exam" },
 ];

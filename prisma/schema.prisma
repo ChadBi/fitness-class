@@ -27,10 +27,10 @@ enum Gender {
 
 /// 年级：存四档，评分时映射到国标的两套表（大一/大二 → Y1_Y2，大三/大四 → Y3_Y4）
 enum Grade {
-  FRESHMAN  // 大一
+  FRESHMAN // 大一
   SOPHOMORE // 大二
-  JUNIOR    // 大三
-  SENIOR    // 大四
+  JUNIOR // 大三
+  SENIOR // 大四
 }
 
 enum ActiveStatus {
@@ -75,7 +75,10 @@ model User {
   studentId String?  @unique
   student   Student? @relation(fields: [studentId], references: [id], onDelete: SetNull)
 
-  teachingClasses ClassGroup[] @relation("TeacherClasses")
+  teachingClasses ClassGroup[]   @relation("TeacherClasses")
+  /// 教师私有的考试资料与题库（跨班可复用，跨教师不可见）
+  examMaterials   ExamMaterial[]
+  questionBanks   QuestionBank[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -93,14 +96,18 @@ model ClassGroup {
   /// 演示数据标记：只有带此标记的班级才会被「清空演示数据」删除
   isDemo     Boolean     @default(false)
 
-  students Student[]
-  batches  Batch[]
+  students      Student[]
+  batches       Batch[]
+  /// 归档用的资料/题库（权限只看 teacherId），以及发布到本班的考试
+  examMaterials ExamMaterial[]
+  questionBanks QuestionBank[]
+  exams         Exam[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  @@index([teacherId])
   @@unique([teacherId, name, schoolYear])
+  @@index([teacherId])
 }
 
 model Student {
@@ -113,12 +120,14 @@ model Student {
   class     ClassGroup    @relation(fields: [classId], references: [id], onDelete: Cascade)
   status    StudentStatus @default(ACTIVE)
 
-  user    User?
-  scores  ScoreRecord[]
-  results BatchResult[]
-  aiArtifacts AiArtifact[]
+  user            User?
+  scores          ScoreRecord[]
+  results         BatchResult[]
+  aiArtifacts     AiArtifact[]
   /// 健美操训练记录（试验性评分，与国标成绩完全分离）
   aerobicSessions AerobicSession[]
+  /// 考试答卷（一人一场一次）
+  examAttempts    ExamAttempt[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -192,17 +201,17 @@ model BatchResult {
 }
 
 model AiArtifact {
-  id        String  @id @default(cuid())
-  type      String  // ADVICE | BRIEF | QA
+  id        String   @id @default(cuid())
+  type      String // ADVICE | BRIEF | QA
   studentId String?
   student   Student? @relation(fields: [studentId], references: [id], onDelete: Cascade)
   batchId   String?
 
-  prompt    String  @db.Text
-  content   Json
-  model     String
+  prompt   String @db.Text
+  content  Json
+  model    String
   /// 生成时用的建议版本，便于日后批量失效
-  revision  Int     @default(1)
+  revision Int    @default(1)
 
   createdAt DateTime @default(now())
 
@@ -232,14 +241,14 @@ model AuditLog {
   @@index([action, createdAt])
 }
 
-/* ═══════════════════ 健美操 AI 动作识别（试验性） ═══════════════════
- *
+/**
+ * ═══════════════════ 健美操 AI 动作识别（试验性） ═══════════════════
  * 与上面的国标成绩体系**完全隔离**：
- *  - 不进 ScoreRecord / BatchResult。评分引擎只遍历 standard.items，
- *    写一个 aerobics 的 itemCode 不会被计分，反而会污染成绩表。
- *  - 页面上必须标注「试验性」，不参与体质健康标准计算。
- *  - 分数由浏览器端算出，可被篡改，因此 source 恒为 CLIENT，
- *    只作训练参考；要用于考核必须先做教师复核。
+ * - 不进 ScoreRecord / BatchResult。评分引擎只遍历 standard.items，
+ * 写一个 aerobics 的 itemCode 不会被计分，反而会污染成绩表。
+ * - 页面上必须标注「试验性」，不参与体质健康标准计算。
+ * - 分数由浏览器端算出，可被篡改，因此 source 恒为 CLIENT，
+ * 只作训练参考；要用于考核必须先做教师复核。
  */
 
 enum AerobicRoutineStatus {
@@ -257,21 +266,21 @@ model AerobicRoutine {
 
   /// 量化后的关键点帧数据（bytea）。每帧 166 字节，3 分钟约 300KB。
   /// 用 Bytes 而不是 Json：jsonb 会把 18 万个数字拆成独立节点，膨胀到 4–6MB。
-  frameData   Bytes
-  frameCount  Int
+  frameData  Bytes
+  frameCount Int
   /// 录制采样率（Hz）
-  sampleFps   Float   @default(10)
-  durationMs  Int
+  sampleFps  Float @default(10)
+  durationMs Int
 
   /// 录制元信息：{ videoW, videoH, aspect, model, delegate, clampCount, device, appVersion }
-  meta        Json
+  meta     Json
   /// 段落划分 [{ name, startMs, endMs, auto }]
-  segments    Json?
+  segments Json?
 
-  createdById String
-  status      AerobicRoutineStatus @default(ACTIVE)
+  createdById     String
+  status          AerobicRoutineStatus @default(ACTIVE)
   /// 模板版本，改一次加一，历史记录据此区分口径
-  templateVersion Int @default(1)
+  templateVersion Int                  @default(1)
 
   /// 教师真人示范视频（可选）。文件存服务器本地磁盘 MEDIA_DIR/routines/，库里只记相对路径。
   /// 全部可空 / 有默认值：旧镜像在新表结构上照常运行。
@@ -304,7 +313,7 @@ model AerobicSession {
   classId   String
 
   /// 试验性总分 0–100；null = 有效帧不足，本次不评分
-  totalScore Float?
+  totalScore      Float?
   /// 五维得分 { posture, amplitude, symmetry, completeness, rhythm }
   dimensionScores Json
   /// 逐段得分 [{ name, startMs, endMs, score, worstJoint, worstJointDeviation }]
@@ -318,9 +327,9 @@ model AerobicSession {
   sampleFps       Float
 
   /// 结果来源。浏览器端计算 = CLIENT，可被篡改
-  source         String @default("CLIENT")
+  source          String @default("CLIENT")
   /// 评分规则版本，规则改了旧记录仍可解释
-  scoringVersion String @default("exp-v1")
+  scoringVersion  String @default("exp-v1")
   templateVersion Int
 
   /// 设备信息 { ua, delegate, model, dpr }，用于排查设备差异
@@ -331,4 +340,222 @@ model AerobicSession {
   @@index([studentId, createdAt])
   @@index([classId, createdAt])
   @@index([routineId])
+}
+
+/**
+ * ═══════════════════════ 考试系统（与体测成绩体系完全隔离） ═══════════════════════
+ * 产品决策见 docs/考试与练习系统接入方案.md：
+ * - 实名考试、成绩长期留存；全部随堂测验，不允许补考
+ * - 只做 4 类客观题，交卷同步判分即最终分（无简答题、无待判分状态）
+ * - 不设答题时长，只有 startAt/endAt 开放窗口
+ * - 资料与题库归 teacherId 所有：可跨班复用、不可跨教师共享
+ * - 学生只读自己（sid）、教师只读本班、ADMIN 只读
+ * 禁止把这些分数写进 ScoreRecord / BatchResult，也不要给体测评分引擎新增 itemCode。
+ */
+
+enum ExamQuestionType {
+  SINGLE_CHOICE
+  MULTI_CHOICE
+  TRUE_FALSE
+  FILL_BLANK
+}
+
+enum ExamDifficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum MaterialStatus {
+  UPLOADING
+  PARSED
+  FAILED
+}
+
+enum QuestionSource {
+  AI
+  IMPORT
+  MANUAL
+}
+
+/// AI 产物默认 DRAFT，教师审核后才能进试卷
+enum QuestionStatus {
+  DRAFT
+  PUBLISHED
+  RETIRED
+}
+
+/// MVP 只用 EXAM；PRACTICE 预留给 P4
+enum ExamMode {
+  EXAM
+  PRACTICE
+}
+
+enum ExamStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+enum AttemptStatus {
+  IN_PROGRESS
+  SUBMITTED
+}
+
+/// 教师私有资料 + 解析后的纯文本。teacherId 是资源边界，classId 仅作归档
+model ExamMaterial {
+  id          String         @id @default(cuid())
+  teacherId   String
+  teacher     User           @relation(fields: [teacherId], references: [id])
+  classId     String?
+  class       ClassGroup?    @relation(fields: [classId], references: [id], onDelete: SetNull)
+  fileName    String
+  mime        String
+  sizeBytes   Int
+  /// 相对 MEDIA_DIR，如 exam/materials/<cuid>.pdf
+  relPath     String
+  textContent String?        @db.Text
+  charCount   Int            @default(0)
+  status      MaterialStatus @default(UPLOADING)
+  parseError  String?
+  createdAt   DateTime       @default(now())
+  banks       QuestionBank[]
+
+  @@index([teacherId, createdAt])
+}
+
+/// 教师私有题库：可发布到该教师名下任意班级，不可跨教师共享
+model QuestionBank {
+  id         String         @id @default(cuid())
+  title      String
+  teacherId  String
+  teacher    User           @relation(fields: [teacherId], references: [id])
+  classId    String?
+  class      ClassGroup?    @relation(fields: [classId], references: [id], onDelete: SetNull)
+  materialId String?
+  material   ExamMaterial?  @relation(fields: [materialId], references: [id], onDelete: SetNull)
+  source     QuestionSource @default(AI)
+  questions  Question[]
+  exams      Exam[]
+  createdAt  DateTime       @default(now())
+
+  @@index([teacherId])
+}
+
+/// 题目本体。answer/analysis 只在教师端与判分服务端可见，学生端 DTO 必须裁剪
+model Question {
+  id         String           @id @default(cuid())
+  bankId     String
+  bank       QuestionBank     @relation(fields: [bankId], references: [id], onDelete: Cascade)
+  type       ExamQuestionType
+  stem       String           @db.Text
+  /// string[]；判断题固定 ["正确","错误"]；填空题为 []
+  options    Json?
+  /// 选择题存字母（多选逗号分隔），填空题存标准答案
+  answer     String           @db.Text
+  analysis   String?          @db.Text
+  difficulty ExamDifficulty   @default(MEDIUM)
+  chapter    String?
+  points     Float            @default(2)
+  source     QuestionSource   @default(AI)
+  aiModel    String?
+  promptRev  Int              @default(1)
+  status     QuestionStatus   @default(DRAFT)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+  examRefs   ExamQuestion[]
+
+  @@index([bankId, status])
+  @@index([chapter])
+}
+
+/// 一次考试。startAt/endAt 是开放窗口（可空），不设答题时长；题目发布时快照冻结
+model Exam {
+  id          String         @id @default(cuid())
+  classId     String
+  class       ClassGroup     @relation(fields: [classId], references: [id], onDelete: Cascade)
+  bankId      String?
+  bank        QuestionBank?  @relation(fields: [bankId], references: [id], onDelete: SetNull)
+  createdById String
+  title       String
+  mode        ExamMode       @default(EXAM)
+  status      ExamStatus     @default(DRAFT)
+  /// 空 = 发布即开放
+  startAt     DateTime?
+  /// 空 = 不自动关闭，由教师手动 CLOSED
+  endAt       DateTime?
+  totalPoints Float          @default(0)
+  publishedAt DateTime?
+  questions   ExamQuestion[]
+  attempts    ExamAttempt[]
+  createdAt   DateTime       @default(now())
+
+  @@index([classId, status])
+}
+
+/// 发布时的题目快照：判分与报告只依赖它，改题库不污染历史成绩
+model ExamQuestion {
+  id         String       @id @default(cuid())
+  examId     String
+  exam       Exam         @relation(fields: [examId], references: [id], onDelete: Cascade)
+  questionId String?
+  question   Question?    @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  /// { type, stem, options, answer, analysis, chapter, difficulty }
+  snapshot   Json
+  points     Float
+  orderNo    Int
+  answers    ExamAnswer[]
+
+  @@unique([examId, orderNo])
+  @@index([examId])
+}
+
+/// 唯一约束即「不允许补考」；交卷同步判分，score 就是最终分
+model ExamAttempt {
+  id           String        @id @default(cuid())
+  examId       String
+  exam         Exam          @relation(fields: [examId], references: [id], onDelete: Cascade)
+  studentId    String
+  student      Student       @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  status       AttemptStatus @default(IN_PROGRESS)
+  startedAt    DateTime      @default(now())
+  submittedAt  DateTime?
+  /// 仅作报告展示，不作为限制
+  elapsedSec   Int?
+  score        Float?
+  totalPoints  Float         @default(0)
+  correctCount Int           @default(0)
+  wrongCount   Int           @default(0)
+  answers      ExamAnswer[]
+  report       ExamReport?
+
+  @@unique([examId, studentId])
+  @@index([studentId, status])
+}
+
+model ExamAnswer {
+  id             String       @id @default(cuid())
+  attemptId      String
+  attempt        ExamAttempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  examQuestionId String
+  examQuestion   ExamQuestion @relation(fields: [examQuestionId], references: [id], onDelete: Cascade)
+  answerText     String?      @db.Text
+  isCorrect      Boolean?
+  score          Float?
+  updatedAt      DateTime     @updatedAt
+
+  @@unique([attemptId, examQuestionId])
+}
+
+/// 交卷后的 AI 报告；生成失败时降级为「统计 + 逐题解析」，不阻塞交卷
+model ExamReport {
+  id          String      @id @default(cuid())
+  attemptId   String      @unique
+  attempt     ExamAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  summary     String      @db.Text
+  weakPoints  Json
+  suggestions String?     @db.Text
+  model       String?
+  revision    Int         @default(1)
+  createdAt   DateTime    @default(now())
 }
