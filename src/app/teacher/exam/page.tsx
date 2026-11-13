@@ -8,6 +8,7 @@ import {
 import type { MaterialItem } from "@/components/exam/material-list";
 import { requireTeacherPage } from "@/lib/auth/guards";
 import { autoCloseExpiredExams } from "@/lib/exam/auto-close";
+import { cleanupLegacyOriginals } from "@/lib/exam/legacy-cleanup";
 import { examWindow, WINDOW_LABEL } from "@/lib/exam/window";
 import { prisma } from "@/lib/db";
 import { teacherNav } from "@/lib/nav";
@@ -28,6 +29,8 @@ export default async function TeacherExamPage() {
   const session = await requireTeacherPage();
   // 到期考试惰性收卷：先写状态再查列表，教师看到的就是最终结果
   await autoCloseExpiredExams(session.uid);
+  // v2 迁移前留下的原件在这里按教师惰性清理，解析成功才删
+  await cleanupLegacyOriginals(session.uid);
 
   const [materials, banks, exams, classes, groups] = await Promise.all([
     prisma.examMaterial.findMany({
