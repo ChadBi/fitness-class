@@ -7,6 +7,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { MaterialPicker } from "@/components/exam/material-picker";
 import { QuestionList, type QuestionItem } from "@/components/exam/question-list";
 import {
   DIFFICULTIES,
@@ -62,7 +63,6 @@ export function BankDetail({
 }) {
   const router = useRouter();
   const [selected, setSelected] = useState<string[]>(materials.filter((m) => m.linked).map((m) => m.id));
-  const [showPicker, setShowPicker] = useState(false);
   const [savingLinks, setSavingLinks] = useState(false);
   const [counts, setCounts] = useState<Record<QuestionType, number>>(DEFAULT_COUNTS);
   const [difficulty, setDifficulty] = useState<Difficulty>("MEDIUM");
@@ -78,7 +78,6 @@ export function BankDetail({
   const total = QUESTION_TYPES.reduce((s, t) => s + (counts[t] || 0), 0);
   const parsed = materials;
   const linkedCount = selected.length;
-  const nameById = new Map(parsed.map((m) => [m.id, m.fileName]));
 
   // 服务端任务推进：每次状态变化触发下一步，页面刷新后从 activeJob 续跑
   useEffect(() => {
@@ -102,7 +101,7 @@ export function BankDetail({
     };
   }, [job, bankId, router]);
 
-  async function saveLinks(ids: string[]) {
+  async function saveLinks(ids: string[]): Promise<boolean> {
     setSavingLinks(true);
     setError("");
     try {
@@ -113,17 +112,16 @@ export function BankDetail({
       });
       const j = await res.json();
       if (!res.ok || !j.ok) throw new Error(j.error ?? "保存失败");
+      setSelected(ids);
       setNotice(`已关联 ${ids.length} 份资料，增删关联不影响已有题目。`);
       router.refresh();
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : "保存失败");
+      return false;
     } finally {
       setSavingLinks(false);
     }
-  }
-
-  function toggle(id: string) {
-    setSelected((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
   async function startJob() {
@@ -205,59 +203,12 @@ export function BankDetail({
       {notice && <p className="text-[11.5px] leading-relaxed text-grade-excellent">{notice}</p>}
       {error && <p className="text-[11.5px] leading-relaxed text-grade-fail">{error}</p>}
 
-      <section className="card overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-5 py-3.5">
-          <div>
-            <h2 className="display text-[14.5px] text-ink">关联资料</h2>
-            <p className="mt-0.5 text-[11px] leading-relaxed text-sub">一个题库可关联多份资料；增删关联只影响之后出的题。</p>
-          </div>
-          <button type="button" className="btn btn-ghost" onClick={() => setShowPicker((v) => !v)}>
-            {showPicker ? "收起资料列表" : "＋ 添加 / 调整资料"}
-          </button>
-        </div>
-        <div className="space-y-3 px-5 py-4">
-          <div className="flex flex-wrap gap-2">
-            {selected.length === 0 && <p className="text-[11.5px] text-sub">尚未关联资料，先添加后才能出题。</p>}
-            {selected.map((id) => (
-              <button
-                key={id}
-                type="button"
-                className="tag"
-                onClick={() => {
-                  const next = selected.filter((x) => x !== id);
-                  setSelected(next);
-                  void saveLinks(next);
-                }}
-                title="点击移除"
-              >
-                {nameById.get(id) ?? "已删除的资料"} ×
-              </button>
-            ))}
-          </div>
-
-          {showPicker && (
-            <div className="rounded-btn border border-line px-4 py-3">
-              <p className="mb-2 text-[11px] text-sub">从我的资料中多选（仅显示已解析）</p>
-              <div className="space-y-1">
-                {parsed.length === 0 && <p className="text-[11.5px] text-sub">还没有已解析的资料，请回工作台上传。</p>}
-                {parsed.map((m) => (
-                  <label key={m.id} className="flex items-center gap-2 text-[12px] text-ink">
-                    <input type="checkbox" checked={selected.includes(m.id)} onChange={() => toggle(m.id)} />
-                    <span className="truncate">{m.fileName}</span>
-                    <span className="text-[11px] text-sub">{m.charCount.toLocaleString()} 字</span>
-                  </label>
-                ))}
-              </div>
-              <div className="mt-3 flex items-center gap-3">
-                <button type="button" className="btn btn-primary" disabled={savingLinks} onClick={() => void saveLinks(selected)}>
-                  {savingLinks ? "保存中…" : "保存关联"}
-                </button>
-                <span className="text-[11px] text-sub">已选 {selected.length} 份</span>
-              </div>
-            </div>
-          )}
-        </div>
-      </section>
+      <MaterialPicker
+        materials={parsed}
+        selected={selected}
+        saving={savingLinks}
+        onSave={saveLinks}
+      />
 
       <section className="card overflow-hidden">
         <div className="border-b border-line px-5 py-3.5">
