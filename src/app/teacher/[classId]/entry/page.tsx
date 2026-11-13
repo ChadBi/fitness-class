@@ -44,12 +44,12 @@ export default async function EntryPage({
     const defaultName = `${y} 年秋季体测`;
     return (
       <AppShell role="TEACHER" userName={session.name} subtitle={cls.name} nav={teacherNav(classId)}>
-        <div className="card mx-auto max-w-md p-6">
+        <div className="card w-full p-6">
           <h2 className="text-[15px] font-bold text-ink">先创建一个测试批次</h2>
           <p className="mt-1 text-[12px] text-sub">
             一个批次 = 一次体测。成绩按批次存放，方便看趋势。
           </p>
-          <form action={createBatch} className="mt-4 space-y-3">
+          <form action={createBatch} className="mt-4 max-w-md space-y-3">
             <input type="hidden" name="classId" value={classId} />
             <div>
               <label className="label" htmlFor="name">

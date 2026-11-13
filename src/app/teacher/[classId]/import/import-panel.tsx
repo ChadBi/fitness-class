@@ -38,7 +38,7 @@ export function ImportPanel({
   const report = tab === "students" ? sState : cState;
 
   return (
-    <div className="max-w-3xl space-y-4">
+    <div className="w-full space-y-4">
       {/* 页签 */}
       <div className="inline-flex gap-1 rounded-btn border border-line bg-well p-1">
         <button

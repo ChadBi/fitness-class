@@ -43,7 +43,7 @@ export default async function AdminExamPage() {
 
   return (
     <AppShell role="ADMIN" userName={session.name} subtitle="考试概览 · 只读" nav={adminNav}>
-      <div className="max-w-4xl space-y-5">
+      <div className="w-full space-y-5">
         <StatStrip
           items={[
             { label: "考试", value: exams.length, unit: "场" },

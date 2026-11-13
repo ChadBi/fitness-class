@@ -70,7 +70,7 @@ export default async function ExamsPage() {
 
   return (
     <AppShell role="TEACHER" userName={session.name} subtitle="考试与题库 · 考试" nav={teacherNav()}>
-      <div className="max-w-4xl space-y-5">
+      <div className="w-full space-y-5">
         <Link href="/teacher/exam" className="text-[11.5px] font-semibold text-brand">
           ← 返回资料页
         </Link>

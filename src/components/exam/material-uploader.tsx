@@ -12,8 +12,6 @@ import { MATERIAL_ACCEPT, MAX_MATERIAL_BYTES } from "@/lib/exam/types";
 
 const CHUNK_BYTES = 8 * 1024 * 1024;
 
-type AiState = { checking: boolean; text: string; ok: boolean | null };
-
 export function MaterialUploader({ classes }: { classes: Array<{ id: string; name: string }> }) {
   const router = useRouter();
   const fileRef = useRef<HTMLInputElement>(null);
@@ -21,7 +19,6 @@ export function MaterialUploader({ classes }: { classes: Array<{ id: string; nam
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState("");
   const [error, setError] = useState("");
-  const [ai, setAi] = useState<AiState>({ checking: false, text: "", ok: null });
 
   async function upload() {
     const file = fileRef.current?.files?.[0];
@@ -91,23 +88,6 @@ export function MaterialUploader({ classes }: { classes: Array<{ id: string; nam
     }
   }
 
-  async function checkAi() {
-    setAi({ checking: true, text: "正在测试模型线路…", ok: null });
-    try {
-      const res = await fetch("/api/exam/health", { cache: "no-store" });
-      const j = await res.json();
-      if (!res.ok || !j.ok) throw new Error(j.error ?? "自检失败");
-      const p = j.ping as { ok: boolean; message: string; ms: number };
-      setAi({
-        checking: false,
-        ok: p.ok,
-        text: `${j.ai.model} · ${p.ok ? `连接正常（${p.ms}ms）` : p.message}`,
-      });
-    } catch (e) {
-      setAi({ checking: false, ok: false, text: e instanceof Error ? e.message : "自检失败" });
-    }
-  }
-
   return (
     <div className="card overflow-hidden">
       <div className="flex items-start gap-3 border-b border-line px-5 py-4">
@@ -158,18 +138,10 @@ export function MaterialUploader({ classes }: { classes: Array<{ id: string; nam
           <button type="button" className="btn btn-primary" onClick={upload} disabled={busy}>
             {busy ? "处理中…" : "上传并解析"}
           </button>
-          <button type="button" className="btn btn-ghost" onClick={checkAi} disabled={ai.checking}>
-            {ai.checking ? "检测中…" : "测试 AI 连接"}
-          </button>
           {progress && <span className="text-[11.5px] text-sub">{progress}</span>}
         </div>
 
         {error && <p className="text-[11.5px] leading-relaxed text-grade-fail">{error}</p>}
-        {ai.text && (
-          <p className={`text-[11.5px] ${ai.ok ? "text-grade-excellent" : "text-grade-fail"}`}>
-            AI 自检：{ai.text}
-          </p>
-        )}
       </div>
     </div>
   );

@@ -73,7 +73,7 @@ export default async function TeacherExamPage() {
       subtitle="考试与题库 · 资料准备"
       nav={teacherNav()}
     >
-      <div className="max-w-4xl space-y-5">
+      <div className="w-full space-y-5">
         <StatStrip
           items={[
             { label: "资料", value: materials.length, unit: "份" },

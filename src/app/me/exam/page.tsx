@@ -45,7 +45,7 @@ export default async function StudentExamPage() {
 
   return (
     <AppShell role="STUDENT" userName={session.name} subtitle="我的考试" nav={studentNav}>
-      <div className="max-w-3xl space-y-5">
+      <div className="w-full space-y-5">
         <SectionTitle
           title="我的考试"
           desc="随堂测验，每人只能参加一次；进入后不限制答题时长，交卷后可查看分数与逐题解析。"

@@ -4,7 +4,7 @@ import { teacherNav } from "@/lib/nav";
 export default function Loading() {
   return (
     <SkeletonShell role="TEACHER" nav={teacherNav()} subtitle="加载中…">
-      <div className="max-w-2xl space-y-4">
+      <div className="w-full space-y-4">
         {Array.from({ length: 2 }).map((_, i) => (
           <div key={i} className="card p-5">
             <SkTitle />

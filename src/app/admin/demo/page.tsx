@@ -23,7 +23,7 @@ export default async function DemoPage({
 
   return (
     <AppShell role="ADMIN" userName={session.name} subtitle="演示数据" nav={adminNav}>
-      <div className="max-w-3xl space-y-4">
+      <div className="w-full space-y-4">
         {ok === "created" && (
           <div className="notice-ok">
             <CheckCircle size={16} weight="bold" className="mt-px shrink-0" aria-hidden="true" />

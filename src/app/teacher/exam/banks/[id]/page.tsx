@@ -78,7 +78,7 @@ export default async function BankDetailPage({ params }: { params: Promise<{ id:
       subtitle={`考试与题库 · ${bank.title}`}
       nav={teacherNav()}
     >
-      <div className="max-w-4xl space-y-5">
+      <div className="w-full space-y-5">
         <Link href="/teacher/exam/banks" className="text-[11.5px] font-semibold text-brand">
           ← 返回题库列表
         </Link>

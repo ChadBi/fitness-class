@@ -1,5 +1,5 @@
 /**
- * 考试模块的 AI 自检：给教师/管理员确认出题用的模型线路是否通。
+ * AI 线路自检：仅管理员可用（AI 配置与密钥信息统一收归 /admin/settings）。
  *
  * 复用现有 aiConfig() + pingAI()，不重复实现模型调用。
  * 密钥只回显掩码，不返回 BASE_URL、不返回完整 key。
@@ -7,14 +7,14 @@
 import { NextResponse } from "next/server";
 import { aiConfig, pingAI } from "@/lib/ai/client";
 import { jsonError } from "@/lib/api-error";
-import { requireExamReader } from "@/lib/exam/access";
+import { assertAdmin } from "@/lib/auth/guards";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET() {
   try {
-    await requireExamReader();
+    await assertAdmin();
     const cfg = aiConfig();
     const ping = cfg.enabled
       ? await pingAI()

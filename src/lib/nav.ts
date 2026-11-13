@@ -33,4 +33,5 @@ export const adminNav: NavItem[] = [
   { href: "/admin/audit", label: "操作审计", icon: "overview" },
   { href: "/admin/demo", label: "演示数据", icon: "demo" },
   { href: "/admin/exam", label: "考试概览", icon: "exam" },
+  { href: "/admin/settings", label: "系统设置", icon: "settings" },
 ];

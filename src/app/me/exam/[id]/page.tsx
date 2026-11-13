@@ -12,7 +12,7 @@ export default async function TakeExamPage({ params }: { params: Promise<{ id: s
 
   return (
     <AppShell role="STUDENT" userName={session.name} subtitle="答题" nav={studentNav}>
-      <div className="mx-auto max-w-3xl">
+      <div className="w-full">
         <AnswerSheet examId={id} />
       </div>
     </AppShell>

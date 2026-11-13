@@ -104,7 +104,7 @@ export default async function ExamResultPage({ params }: { params: Promise<{ id:
 
   return (
     <AppShell role="TEACHER" userName={session.name} subtitle={`考试结果 · ${exam.title}`} nav={teacherNav()}>
-      <div className="max-w-4xl space-y-5">
+      <div className="w-full space-y-5">
         <Link href="/teacher/exam/exams" className="text-[11.5px] font-semibold text-brand">
           ← 返回考试列表
         </Link>

@@ -72,7 +72,7 @@ export default async function AttemptReportPage({ params }: { params: Promise<{ 
 
   return (
     <AppShell role="STUDENT" userName={session.name} subtitle={`成绩报告 · ${attempt.exam.title}`} nav={studentNav}>
-      <div className="max-w-3xl space-y-5">
+      <div className="w-full space-y-5">
         <Link href="/me/exam" className="text-[11.5px] font-semibold text-brand">
           ← 返回我的考试
         </Link>

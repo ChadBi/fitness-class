@@ -4,7 +4,7 @@ import { adminNav } from "@/lib/nav";
 export default function Loading() {
   return (
     <SkeletonShell role="ADMIN" nav={adminNav} subtitle="加载中…">
-      <div className="max-w-3xl space-y-4">
+      <div className="w-full space-y-4">
         {/* SkStats 自带 mb-6，这里抵消掉，与页面 space-y-4 节奏一致 */}
         <div className="-mb-2">
           <SkStats n={3} />
