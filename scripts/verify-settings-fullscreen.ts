@@ -20,7 +20,12 @@ for (const line of fs.readFileSync(".env", "utf8").split(NL)) {
   if (key && !process.env[key]) process.env[key] = value;
 }
 
-const SITE = "http://127.0.0.1:3000";
+/** 默认本地 dev；也可指向已部署站点做线上复核，例如 VERIFY_SITE=https://tice.chaina1.com */
+const SITE = process.env.VERIFY_SITE || "http://127.0.0.1:3000";
+const SHOT_PREFIX = process.env.VERIFY_SHOT_PREFIX || "";
+/** 线上复核时本机库与生产库不互通：直接给学号，或跳过学生登录 */
+const SKIP_STUDENT = process.env.VERIFY_SKIP_STUDENT === "1";
+const STUDENT_NO = process.env.VERIFY_STUDENT_NO || "";
 const CHROME_CANDIDATES = [
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
   "C:/Program Files (x86)/Google/Chrome/Application/chrome.exe",
@@ -69,7 +74,7 @@ async function checkPage(
   await open(page, opts.url);
   const ratio = await fullWidthRatio(page);
   assert(ratio >= 0.9, `${opts.label} 内容未铺满（占比 ${ratio.toFixed(2)}）`);
-  await page.screenshot({ path: path.join(SHOTS, opts.shot), fullPage: true });
+  await page.screenshot({ path: path.join(SHOTS, SHOT_PREFIX + opts.shot), fullPage: true });
 
   const body = await page.locator("body").innerText();
   for (const phrase of opts.denyPhrases) {
@@ -89,12 +94,17 @@ async function main() {
   assert(chrome, "找不到系统 Chrome / Edge");
   const { prisma } = await import("../src/lib/db");
 
-  const student = await prisma.student.findFirst({
-    where: { status: "ACTIVE" },
-    orderBy: { studentNo: "asc" },
-    select: { studentNo: true },
-  });
-  assert(student, "库里没有在册学生");
+  let student: { studentNo: string } | null = null;
+  if (STUDENT_NO) {
+    student = { studentNo: STUDENT_NO };
+  } else if (!SKIP_STUDENT) {
+    student = await prisma.student.findFirst({
+      where: { status: "ACTIVE" },
+      orderBy: { studentNo: "asc" },
+      select: { studentNo: true },
+    });
+    assert(student, "库里没有在册学生");
+  }
 
   const browser = await chromium.launch({
     executablePath: chrome,
@@ -128,19 +138,21 @@ async function main() {
     );
     const examRatio = await fullWidthRatio(teacher);
     assert(examRatio >= 0.9, `教师考试页未铺满（占比 ${examRatio.toFixed(2)}）`);
-    await teacher.screenshot({ path: path.join(SHOTS, "11-teacher-exam-full.png"), fullPage: true });
+    await teacher.screenshot({ path: path.join(SHOTS, SHOT_PREFIX + "11-teacher-exam-full.png"), fullPage: true });
     log(`教师考试页：全屏 ${(examRatio * 100).toFixed(0)}%，AI 自检按钮已移除`);
 
-    /* 学生：设置页全屏、无 AI */
-    const studentPage = await makeSession();
-    await login(studentPage, student.studentNo, student.studentNo.slice(-6), "/me");
-    await checkPage(studentPage, {
-      url: SITE + "/me/settings",
-      shot: "12-student-settings-full.png",
-      label: "学生设置",
-      aiVisible: false,
-      denyPhrases: ["AI 与模型配置", "DEEPSEEK_API_KEY", "测试连接"],
-    });
+    /* 学生：设置页全屏、无 AI（线上复核跳过，避免跨库取学号） */
+    if (student) {
+      const studentPage = await makeSession();
+      await login(studentPage, student.studentNo, student.studentNo.slice(-6), "/me");
+      await checkPage(studentPage, {
+        url: SITE + "/me/settings",
+        shot: "12-student-settings-full.png",
+        label: "学生设置",
+        aiVisible: false,
+        denyPhrases: ["AI 与模型配置", "DEEPSEEK_API_KEY", "测试连接"],
+      });
+    }
 
     /* 管理员：系统设置可见 AI 配置 */
     const admin = await makeSession();
