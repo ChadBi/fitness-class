@@ -1,6 +1,9 @@
 node_modules
 .next
 .git
+# 生产目录 backups/ 里有历史源码备份（含旧 .ts/.tsx），
+# 进构建上下文会被 Next 的类型检查扫到并报找不到模块
+backups
 .gitignore
 *.md
 !README.md
