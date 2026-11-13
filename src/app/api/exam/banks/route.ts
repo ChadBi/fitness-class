@@ -1,8 +1,8 @@
 /**
- * 教师题库：创建 / 列表。
+ * 教师题库：创建空题库 / 列表。
  *
- * 题库归 teacherId 所有；classId、materialId 只是归档线索，不参与权限判断。
- * 因此同一份资料、同一个题库可以发布到这位教师的任意班级，但别的教师看不到。
+ * v2：创建时只填名称，不关联资料；进题库详情后再多选关联。
+ * 资源边界只有 teacherId，班级只出现在发布考试那一步。
  */
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -16,8 +16,6 @@ export const dynamic = "force-dynamic";
 
 const createSchema = z.object({
   title: z.string().trim().min(1, "请填写题库名称").max(100),
-  materialId: z.string().trim().min(1).optional(),
-  classId: z.string().trim().min(1).optional(),
 });
 
 export async function POST(req: Request) {
@@ -30,26 +28,11 @@ export async function POST(req: Request) {
     }
     const parsed = createSchema.safeParse(body);
     if (!parsed.success) return jsonBadRequest(parsed.error.issues[0]?.message ?? "参数不合法");
-    const { title, materialId, classId } = parsed.data;
+    const { title } = parsed.data;
 
-    // 填了班级就校验归属；资源边界仍然是 teacherId
-    const session = await requireExamTeacher(classId);
-    if (materialId) {
-      const own = await prisma.examMaterial.findFirst({
-        where: { id: materialId, teacherId: session.uid },
-        select: { id: true },
-      });
-      if (!own) return jsonBadRequest("关联资料不存在");
-    }
-
+    const session = await requireExamTeacher();
     const bank = await prisma.questionBank.create({
-      data: {
-        title,
-        teacherId: session.uid,
-        classId: classId ?? null,
-        materialId: materialId ?? null,
-        source: "AI",
-      },
+      data: { title, teacherId: session.uid, source: "AI" },
       select: { id: true, title: true, createdAt: true },
     });
 
@@ -59,8 +42,7 @@ export async function POST(req: Request) {
       actorRole: session.role,
       action: "EXAM_BANK_CREATE",
       summary: `新建题库：${title}`,
-      classId: classId ?? null,
-      detail: { bankId: bank.id, materialId: materialId ?? null },
+      detail: { bankId: bank.id },
     });
 
     return NextResponse.json({ ok: true, bank });
@@ -75,14 +57,11 @@ export async function GET() {
     const banks = await prisma.questionBank.findMany({
       where: { teacherId: session.uid },
       orderBy: { createdAt: "desc" },
-      take: 50,
       select: {
         id: true,
         title: true,
-        classId: true,
-        materialId: true,
         createdAt: true,
-        _count: { select: { questions: true } },
+        _count: { select: { materials: true, questions: true } },
       },
     });
     return NextResponse.json({ ok: true, banks });

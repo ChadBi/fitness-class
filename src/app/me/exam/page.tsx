@@ -6,6 +6,7 @@ import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { Empty, SectionTitle } from "@/components/ui";
 import { requireStudentPage } from "@/lib/auth/guards";
+import { autoCloseExpiredForClass } from "@/lib/exam/auto-close";
 import { examWindow, WINDOW_LABEL } from "@/lib/exam/window";
 import { prisma } from "@/lib/db";
 import { studentNav } from "@/lib/nav";
@@ -19,6 +20,7 @@ export default async function StudentExamPage() {
     select: { classId: true, status: true },
   });
   const classId = student?.status === "ACTIVE" ? student.classId : "__none__";
+  await autoCloseExpiredForClass(classId);
 
   const [exams, attempts] = await Promise.all([
     prisma.exam.findMany({

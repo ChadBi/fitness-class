@@ -53,8 +53,7 @@ export const MIME_BY_EXT: Record<MaterialExt, string> = {
 
 /** 单个资料上限。nginx 12M / Cloudflare 100M，所以上传必须分片 */
 export const MAX_MATERIAL_BYTES = 50 * 1024 * 1024;
-/** 解析后的文本上限，超出部分截断，避免撑爆数据库与 prompt */
-export const MAX_MATERIAL_CHARS = 200_000;
+// v2 起解析结果全文入库、原始文件随即删除，不再有字符上限
 /** 分批出题（借鉴 exameow chunking.ts） */
 export const MAX_CHARS_PER_CHUNK = 12_000;
 export const MAX_Q_PER_CHUNK = 10;

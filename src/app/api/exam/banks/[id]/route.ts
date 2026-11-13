@@ -24,7 +24,6 @@ export async function DELETE(_req: Request, ctx: Ctx) {
       actorRole: session.role,
       action: "EXAM_BANK_DELETE",
       summary: `删除题库：${bank.title}`,
-      classId: bank.classId,
     });
 
     return NextResponse.json({ ok: true });

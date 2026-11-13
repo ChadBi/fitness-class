@@ -29,6 +29,8 @@
     "test:exam:logic": "tsx scripts/test-exam-logic.ts",
     "test:exam:grade": "tsx scripts/test-exam-grade.ts",
     "test:exam:all": "npm run test:exam && npm run test:exam:logic && npm run test:exam:grade",
+    "test:exam:v2": "tsx scripts/test-exam-v2.ts",
+    "cleanup:exam-originals": "tsx scripts/cleanup-exam-originals.ts",
     "test:exam:e2e": "tsx scripts/test-exam-e2e.ts",
     "verify:exam": "tsx scripts/verify-exam-flow.ts",
     "verify:settings": "tsx scripts/verify-settings-fullscreen.ts",

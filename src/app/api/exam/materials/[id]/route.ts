@@ -1,11 +1,11 @@
 /**
- * 单个资料：分片写入 / 完成并解析 / 删除。
+ * 单个资料：分片写入 / 完成并解析 / 重新解析 / 删除。
+ *
+ * v2：解析成功后立即删除原始文件，只把**全文**写进 ExamMaterial.textContent，
+ * 之后 AI 出题直接读文本，不再解析。解析失败时保留原件，供教师重试解析。
  *
  * 分片每片 ≤8MB（nginx 12M 上限），先追加到 <id>.part，complete 时校验大小与
- * 文件头再 rename 成正式文件，最后解析成纯文本写回 ExamMaterial.textContent。
- *
- * 本路由必须从 middleware matcher 排除：中间件会把请求体截在 10MB，
- * 而且每片都过一遍毫无意义。鉴权在 handler 内用 requireExamTeacher 完成。
+ * 文件头再 rename 成正式文件。本路由从 middleware matcher 排除，鉴权在 handler 内完成。
  */
 import fs from "node:fs";
 import { NextResponse } from "next/server";
@@ -52,10 +52,61 @@ async function loadOwned(id: string) {
       sizeBytes: true,
       relPath: true,
       status: true,
-      classId: true,
     },
   });
   return material ? { session, material } : null;
+}
+
+/** 解析并落库；成功即删原件，失败保留原件供重试 */
+async function finalize(
+  material: { id: string; fileName: string; relPath: string | null },
+  originalAbs: string,
+  ext: NonNullable<ReturnType<typeof materialExtOf>>,
+  actor: { uid: string; name: string; role: string },
+  action: string
+) {
+  let parsed: ParsedMaterial | null = null;
+  let parseError: string | null = null;
+  try {
+    parsed = await parseMaterial(originalAbs, ext);
+  } catch (e) {
+    parseError = e instanceof Error ? e.message.slice(0, 300) : "解析失败";
+  }
+
+  if (parsed) {
+    // 文本已全文入库，原件不再有用途；解析失败时保留，教师可重试
+    await removeFile(originalAbs);
+    await removeFile(examPartPath(material.id));
+  }
+
+  const updated = await prisma.examMaterial.update({
+    where: { id: material.id },
+    data: {
+      status: parsed ? "PARSED" : "FAILED",
+      textContent: parsed?.text ?? null,
+      charCount: parsed?.charCount ?? 0,
+      parseError,
+      relPath: parsed ? null : material.relPath,
+    },
+    select: {
+      id: true,
+      fileName: true,
+      status: true,
+      charCount: true,
+      parseError: true,
+    },
+  });
+
+  await logAudit({
+    actorId: actor.uid,
+    actorName: actor.name,
+    actorRole: actor.role,
+    action,
+    summary: `${action === "EXAM_MATERIAL_UPLOAD" ? "上传" : "重新解析"}考试资料：${material.fileName}`,
+    detail: { materialId: material.id, charCount: parsed?.charCount ?? 0, parseError },
+  });
+
+  return NextResponse.json({ ok: true, material: updated });
 }
 
 /* ─────────────────────────── PUT 分片 ─────────────────────────── */
@@ -75,7 +126,6 @@ export async function PUT(req: Request, ctx: Ctx) {
       return NextResponse.json({ ok: false, error: "偏移超过文件大小" }, { status: 413 });
     }
 
-    // 有 Content-Length 就先拦一道，免得白收 8MB 再拒
     const declared = Number(req.headers.get("content-length") ?? NaN);
     if (Number.isFinite(declared)) {
       if (declared > MAX_CHUNK_BYTES) {
@@ -109,7 +159,6 @@ export async function PUT(req: Request, ctx: Ctx) {
         );
       }
 
-      // 资料上传是教师端低频操作，8MB 进内存比引一套流式 pipeline 简单得多
       const data = Buffer.from(await req.arrayBuffer());
       if (data.length > MAX_CHUNK_BYTES) {
         return NextResponse.json({ ok: false, error: "单个分片不能超过 8MB", received: current }, { status: 413 });
@@ -130,85 +179,71 @@ export async function PUT(req: Request, ctx: Ctx) {
   }
 }
 
-/* ─────────────────────── POST complete ─────────────────────── */
+/* ─────────────────── POST complete / retry ─────────────────── */
 
 export async function POST(req: Request, ctx: Ctx) {
   try {
     const { id } = await ctx.params;
-    if (new URL(req.url).searchParams.get("action") !== "complete") {
-      return jsonBadRequest("未知操作，应为 ?action=complete");
+    const action = new URL(req.url).searchParams.get("action");
+    if (action !== "complete" && action !== "retry") {
+      return jsonBadRequest("未知操作，应为 ?action=complete 或 ?action=retry");
     }
     const loaded = await loadOwned(id);
     if (!loaded) return notFound();
     const { session, material } = loaded;
-    if (material.status !== "UPLOADING") return jsonBadRequest("该资料已完成上传");
+
+    if (action === "retry" && material.status !== "FAILED") {
+      return jsonBadRequest("只有解析失败的资料可以重新解析");
+    }
+    if (action === "complete" && material.status !== "UPLOADING") {
+      return jsonBadRequest("该资料已完成上传");
+    }
 
     const ext = materialExtOf(material.fileName);
     if (!ext) return jsonBadRequest("资料类型不合法");
 
     if (busy.has(id)) {
-      return NextResponse.json({ ok: false, error: "该资料正在上传，请稍后再试" }, { status: 409 });
+      return NextResponse.json({ ok: false, error: "该资料正在处理，请稍后再试" }, { status: 409 });
     }
     busy.add(id);
     try {
-      const part = examPartPath(id);
-      const received = (await fileSize(part)) ?? 0;
-      if (received !== material.sizeBytes) {
-        return NextResponse.json(
-          { ok: false, error: `已收 ${received} 字节，与声明的 ${material.sizeBytes} 字节不符`, received },
-          { status: 409 }
-        );
+      let originalAbs: string;
+
+      if (action === "complete") {
+        const part = examPartPath(id);
+        const received = (await fileSize(part)) ?? 0;
+        if (received !== material.sizeBytes) {
+          return NextResponse.json(
+            { ok: false, error: `已收 ${received} 字节，与声明的 ${material.sizeBytes} 字节不符`, received },
+            { status: 409 }
+          );
+        }
+        if (!validateMaterialHead(await readHead(part), ext)) {
+          await removeFile(part);
+          await prisma.examMaterial.update({
+            where: { id },
+            data: { status: "FAILED", parseError: "文件头与扩展名不符", relPath: null },
+          });
+          return jsonBadRequest("文件内容与扩展名不符");
+        }
+        await ensureDir(examMaterialsDir());
+        originalAbs = examMaterialPath(id, ext);
+        await fs.promises.rename(part, originalAbs);
+      } else {
+        if (!material.relPath) return jsonBadRequest("原始文件已不存在，请重新上传资料");
+        originalAbs = resolveMediaPath(material.relPath);
+        if ((await fileSize(originalAbs)) === null) {
+          return jsonBadRequest("原始文件已丢失，请重新上传资料");
+        }
       }
 
-      if (!validateMaterialHead(await readHead(part), ext)) {
-        await removeFile(part);
-        await prisma.examMaterial.update({
-          where: { id },
-          data: { status: "FAILED", parseError: "文件头与扩展名不符" },
-        });
-        return jsonBadRequest("文件内容与扩展名不符");
-      }
-
-      await ensureDir(examMaterialsDir());
-      const finalAbs = examMaterialPath(id, ext);
-      await fs.promises.rename(part, finalAbs);
-
-      let parsed: ParsedMaterial | null = null;
-      let parseError: string | null = null;
-      try {
-        parsed = await parseMaterial(finalAbs, ext);
-      } catch (e) {
-        parseError = e instanceof Error ? e.message.slice(0, 300) : "解析失败";
-      }
-
-      const updated = await prisma.examMaterial.update({
-        where: { id },
-        data: {
-          status: parsed ? "PARSED" : "FAILED",
-          textContent: parsed?.text ?? null,
-          charCount: parsed?.charCount ?? 0,
-          parseError,
-        },
-        select: {
-          id: true,
-          fileName: true,
-          status: true,
-          charCount: true,
-          parseError: true,
-        },
-      });
-
-      await logAudit({
-        actorId: session.uid,
-        actorName: session.name,
-        actorRole: session.role,
-        action: "EXAM_MATERIAL_UPLOAD",
-        summary: `上传考试资料：${material.fileName}`,
-        classId: material.classId,
-        detail: { materialId: id, sizeBytes: material.sizeBytes, charCount: parsed?.charCount ?? 0, parseError },
-      });
-
-      return NextResponse.json({ ok: true, material: updated, truncated: parsed?.truncated ?? false });
+      return await finalize(
+        { id, fileName: material.fileName, relPath: material.relPath },
+        originalAbs,
+        ext,
+        session,
+        action === "retry" ? "EXAM_MATERIAL_REPARSE" : "EXAM_MATERIAL_UPLOAD"
+      );
     } finally {
       busy.delete(id);
     }
@@ -226,8 +261,8 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     if (!loaded) return notFound();
     const { session, material } = loaded;
 
-    // 库里只记相对路径；题库引用它时是 onDelete SetNull，不会连带删题目
-    await removeFile(resolveMediaPath(material.relPath));
+    // PARSED 资料的原件已删，relPath 为 null；FAILED 资料可能还有原件
+    if (material.relPath) await removeFile(resolveMediaPath(material.relPath));
     await removeFile(examPartPath(id));
     await prisma.examMaterial.delete({ where: { id } });
 
@@ -237,7 +272,6 @@ export async function DELETE(_req: Request, ctx: Ctx) {
       actorRole: session.role,
       action: "EXAM_MATERIAL_DELETE",
       summary: `删除考试资料：${material.fileName}`,
-      classId: material.classId,
     });
 
     return NextResponse.json({ ok: true });

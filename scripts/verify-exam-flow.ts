@@ -34,6 +34,7 @@ const CHROME_CANDIDATES = [
 const SHOTS = path.join(process.cwd(), "scripts", ".shots");
 const TAG = "[浏览器验收-" + Date.now() + "] ";
 const MATERIAL_NAME = "browser-check.txt";
+const MATERIAL_NAME_2 = "browser-check-2.txt";
 const BANK_TITLE = TAG + "题库";
 const EXAM_TITLE = TAG + "随堂测验";
 
@@ -44,6 +45,13 @@ const MATERIAL_TEXT = [
   "50 米跑主要反映速度素质，800 米与 1000 米主要反映耐力素质。",
   "坐位体前屈用于评价柔韧性，测试时不得突然发力前推。",
   "国家学生体质健康标准中，单项得分与权重相乘后累加得到总分。",
+].join(NL);
+
+const MATERIAL_TEXT_2 = [
+  "第二章 耐力素质与评价",
+  "800 米与 1000 米跑是大学组耐力测试项目，成绩以分秒记录。",
+  "台阶试验通过运动后心率恢复情况评价心血管机能，属于间接测量方法。",
+  "中长跑测试前应充分热身，测试后不宜立刻停止活动。",
 ].join(NL);
 
 function log(step: string) {
@@ -81,11 +89,12 @@ async function main() {
   const tmp = await fs.promises.mkdtemp(path.join(os.tmpdir(), "exam-browser-"));
   const materialPath = path.join(tmp, MATERIAL_NAME);
   await fs.promises.writeFile(materialPath, MATERIAL_TEXT, "utf8");
+  const materialPath2 = path.join(tmp, MATERIAL_NAME_2);
+  await fs.promises.writeFile(materialPath2, MATERIAL_TEXT_2, "utf8");
 
   let examId: string | null = null;
   let bankId: string | null = null;
-  let materialId: string | null = null;
-  let materialRel: string | null = null;
+  const materialIds: string[] = [];
   let browser: Awaited<ReturnType<typeof chromium.launch>> | null = null;
   const contexts: BrowserContext[] = [];
 
@@ -109,55 +118,61 @@ async function main() {
     log("教师登录成功");
     await shot(teacher, "01-teacher-home.png");
 
-    /* ── 2. 上传资料 ── */
+    /* ── 2. 批量上传两份资料（v2：解析成功即删原件，只留全文） ── */
     await open(teacher, SITE + "/teacher/exam");
-    await teacher.setInputFiles("#exam-file", materialPath);
-    await teacher.getByRole("button", { name: "上传并解析" }).click();
-    await teacher.getByText(MATERIAL_NAME, { exact: false }).first().waitFor({ timeout: 90000 });
-    await teacher.getByText("解析完成", { exact: false }).waitFor({ timeout: 90000 });
-    log("资料上传 + 解析完成");
+    await teacher.setInputFiles("#exam-files", [materialPath, materialPath2]);
+    await teacher.getByText("已完成 2/2", { exact: false }).waitFor({ timeout: 120000 });
+    await teacher.getByText(MATERIAL_NAME_2, { exact: false }).first().waitFor({ timeout: 60000 });
+    log("批量上传 2 份资料完成");
     await shot(teacher, "02-material-uploaded.png");
-    const mat = await prisma.examMaterial.findFirst({
-      where: { fileName: MATERIAL_NAME, status: "PARSED" },
+    const mats = await prisma.examMaterial.findMany({
+      where: { fileName: { in: [MATERIAL_NAME, MATERIAL_NAME_2] }, status: "PARSED" },
       orderBy: { createdAt: "desc" },
-      select: { id: true, relPath: true, charCount: true },
+      take: 2,
+      select: { id: true, relPath: true, charCount: true, textContent: true },
     });
-    assert(mat && mat.charCount > 50, "资料文本已落库");
-    materialId = mat.id;
-    materialRel = mat.relPath;
+    assert(mats.length === 2, "两份资料都已解析，实际 " + mats.length);
+    assert(mats.every((m) => m.charCount > 50 && !!m.textContent && m.relPath === null), "全文入库且原件已删");
+    materialIds.push(...mats.map((m) => m.id));
+    const homeText = (await teacher.locator("body").textContent()) ?? "";
+    assert(!homeText.includes("归档班级"), "首页不再出现归档班级");
+    log("解析后 relPath 为空、原件已清理、无归档班级");
 
-    /* ── 3. 新建题库 ── */
-    await open(teacher, SITE + "/teacher/exam/banks");
-    await teacher.fill("#bank-title", BANK_TITLE);
-    const bankPost = teacher
-      .waitForResponse((r) => r.url().includes("/api/exam/banks") && r.request().method() === "POST", { timeout: 20000 })
-      .catch(() => null);
-    await teacher.getByRole("button", { name: "创建题库" }).click();
-    const bankResp = await bankPost;
-    assert(bankResp, "创建题库接口未发出请求（页面可能未水合）");
-    console.log("  · POST /api/exam/banks ->", bankResp.status());
-    try {
-      await teacher.waitForURL((url) => url.pathname.startsWith("/teacher/exam/banks/"), { timeout: 30000 });
-    } catch (e) {
-      const body = (await teacher.locator("body").textContent()) ?? "";
-      console.log("  · 创建后 URL:", teacher.url());
-      console.log("  · 页面文本:", body.slice(0, 500));
-      throw e;
+    /* ── 3. 弹窗新建空题库（创建后留在首页） ── */
+    await open(teacher, SITE + "/teacher/exam");
+    await teacher.getByRole("button", { name: "＋ 新建题库" }).click();
+    await teacher.fill("#wb-bank-title", BANK_TITLE);
+    await teacher.getByRole("button", { name: "创建空题库" }).click();
+    await teacher.getByText("空题库已创建", { exact: false }).waitFor({ timeout: 30000 });
+    const bank = await prisma.questionBank.findFirst({ where: { title: BANK_TITLE }, select: { id: true } });
+    assert(bank, "空题库已创建");
+    bankId = bank.id;
+    log("弹窗创建空题库成功 " + bankId);
+
+    /* ── 4. 题库详情多选关联两份资料 ── */
+    await open(teacher, SITE + "/teacher/exam/banks/" + bankId);
+    await teacher.getByRole("button", { name: "＋ 添加 / 调整资料" }).click();
+    for (const name of [MATERIAL_NAME, MATERIAL_NAME_2]) {
+      await teacher.locator("label").filter({ hasText: name }).locator('input[type="checkbox"]').first().check();
     }
-    bankId = teacher.url().split("/").pop()!;
-    log("题库创建成功 " + bankId);
+    await teacher.getByRole("button", { name: "保存关联" }).click();
+    await teacher.getByText("已关联 2 份资料", { exact: false }).waitFor({ timeout: 30000 });
+    log("题库关联 2 份资料");
+    await shot(teacher, "03-bank-linked.png");
 
-    /* ── 4. AI 真实出题 ── */
-    await teacher.locator("#count-SINGLE_CHOICE").fill("3");
+    /* ── 5. 任务化 AI 真实出题（逐批即时落草稿） ── */
+    await teacher.locator("#count-SINGLE_CHOICE").fill("4");
     await teacher.locator("#count-MULTI_CHOICE").fill("0");
     await teacher.locator("#count-TRUE_FALSE").fill("0");
     await teacher.locator("#count-FILL_BLANK").fill("0");
     await teacher.getByRole("button", { name: "生成题目" }).click();
-    await teacher.getByText("道草稿题", { exact: false }).waitFor({ timeout: 180000 });
-    const genText = await teacher.getByText("道草稿题", { exact: false }).first().textContent();
-    assert(genText && genText.includes("新增"), "AI 出题结果：" + genText);
-    log("AI 真实出题：" + genText);
-    await shot(teacher, "03-questions-generated.png");
+    await teacher.getByText("任务结束", { exact: false }).waitFor({ timeout: 300000 });
+    const jobText = await teacher.getByText("任务结束", { exact: false }).first().textContent();
+    log("服务端出题任务完成：" + jobText);
+    const created = await prisma.question.count({ where: { bankId, status: "DRAFT" } });
+    assert(created >= 2, "AI 出题已即时写入草稿，实际 " + created);
+    log("草稿题 " + created + " 道");
+    await shot(teacher, "04-questions-generated.png");
 
     /* ── 5. 教师审核 ── */
     let reviewed = 0;
@@ -171,12 +186,14 @@ async function main() {
     assert(reviewed >= 2, "至少审核通过 2 道题，实际 " + reviewed);
     log("教师审核通过 " + reviewed + " 道题");
 
-    /* ── 6. 组卷 + 发布 ── */
-    await open(teacher, SITE + "/teacher/exam/exams");
-    await teacher.fill("#exam-title", EXAM_TITLE);
-    await teacher.fill("#exam-count", String(Math.min(3, reviewed)));
-    await teacher.getByRole("button", { name: "创建考试" }).click();
-    await teacher.getByText("组卷成功", { exact: false }).waitFor({ timeout: 60000 });
+    /* ── 7. 右上抽屉组卷（DRAFT）→ 最近考试里发布（分两步） ── */
+    await open(teacher, SITE + "/teacher/exam");
+    await teacher.getByRole("button", { name: "＋ 发布考试" }).click();
+    await teacher.fill("#wb-exam-title", EXAM_TITLE);
+    await teacher.selectOption("#wb-exam-bank", bankId);
+    await teacher.fill("#wb-exam-count", String(Math.min(3, reviewed)));
+    await teacher.getByRole("button", { name: "创建考试草稿" }).click();
+    await teacher.getByText("草稿已创建", { exact: false }).waitFor({ timeout: 60000 });
     const exam = await prisma.exam.findFirst({
       where: { title: EXAM_TITLE },
       select: { id: true, classId: true, status: true, totalPoints: true },
@@ -265,9 +282,8 @@ async function main() {
       const { prisma } = await import("../src/lib/db");
       if (examId) await prisma.exam.delete({ where: { id: examId } }).catch(() => {});
       if (bankId) await prisma.questionBank.delete({ where: { id: bankId } }).catch(() => {});
-      if (materialId) await prisma.examMaterial.delete({ where: { id: materialId } }).catch(() => {});
-      if (materialRel) {
-        await fs.promises.unlink(path.join(process.cwd(), "media", materialRel)).catch(() => {});
+      for (const id of materialIds) {
+        await prisma.examMaterial.delete({ where: { id } }).catch(() => {});
       }
       await prisma.$disconnect();
     } catch {

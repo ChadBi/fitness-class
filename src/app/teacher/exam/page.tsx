@@ -1,21 +1,19 @@
-/**
- * 教师端「考试与题库」首页（P0 骨架）。
- *
- * 本期只打通第 1 步：上传资料 → 解析成文本 → 落到自己名下。
- * AI 出题、组卷、考试、报告在 P1–P3 接入，入口先留好。
- */
-import Link from "next/link";
+/** 教师端考试工作台（v2）：统计条 → 最近考试 → 左资料 / 右题库。 */
 import { AppShell } from "@/components/app-shell";
-import { Empty, SectionTitle, StatStrip } from "@/components/ui";
-import { MaterialList, type MaterialItem } from "@/components/exam/material-list";
-import { MaterialUploader } from "@/components/exam/material-uploader";
+import {
+  ExamWorkbench,
+  type WorkbenchBank,
+  type WorkbenchExam,
+} from "@/components/exam/workbench";
+import type { MaterialItem } from "@/components/exam/material-list";
 import { requireTeacherPage } from "@/lib/auth/guards";
+import { autoCloseExpiredExams } from "@/lib/exam/auto-close";
+import { examWindow, WINDOW_LABEL } from "@/lib/exam/window";
 import { prisma } from "@/lib/db";
 import { teacherNav } from "@/lib/nav";
 
 export const dynamic = "force-dynamic";
 
-/** 固定时区，避免服务端与浏览器渲染不一致 */
 const TIME_FMT = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai",
   year: "numeric",
@@ -28,9 +26,10 @@ const TIME_FMT = new Intl.DateTimeFormat("zh-CN", {
 
 export default async function TeacherExamPage() {
   const session = await requireTeacherPage();
+  // 到期考试惰性收卷：先写状态再查列表，教师看到的就是最终结果
+  await autoCloseExpiredExams(session.uid);
 
-  // 资源边界只看 teacherId：资料与班级都必须是这位教师自己的
-  const [materials, classes, bankCount, publishedCount] = await Promise.all([
+  const [materials, banks, exams, classes, groups] = await Promise.all([
     prisma.examMaterial.findMany({
       where: { teacherId: session.uid },
       orderBy: { createdAt: "desc" },
@@ -42,7 +41,36 @@ export default async function TeacherExamPage() {
         charCount: true,
         status: true,
         parseError: true,
+        relPath: true,
         createdAt: true,
+        _count: { select: { banks: true } },
+      },
+    }),
+    prisma.questionBank.findMany({
+      where: { teacherId: session.uid },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      select: {
+        id: true,
+        title: true,
+        createdAt: true,
+        _count: { select: { materials: true } },
+      },
+    }),
+    prisma.exam.findMany({
+      where: { class: { teacherId: session.uid } },
+      orderBy: { createdAt: "desc" },
+      take: 50,
+      select: {
+        id: true,
+        title: true,
+        status: true,
+        startAt: true,
+        endAt: true,
+        totalPoints: true,
+        createdAt: true,
+        class: { select: { name: true } },
+        _count: { select: { questions: true, attempts: true } },
       },
     }),
     prisma.classGroup.findMany({
@@ -50,73 +78,77 @@ export default async function TeacherExamPage() {
       orderBy: { createdAt: "asc" },
       select: { id: true, name: true },
     }),
-    prisma.questionBank.count({ where: { teacherId: session.uid } }),
-    prisma.question.count({ where: { bank: { teacherId: session.uid }, status: "PUBLISHED" } }),
+    prisma.question.groupBy({
+      by: ["bankId", "status"],
+      where: { bank: { teacherId: session.uid } },
+      _count: { _all: true },
+    }),
   ]);
 
-  const items: MaterialItem[] = materials.map((m) => ({
+  const statsByBank = new Map<string, { draft: number; published: number; retired: number }>();
+  for (const g of groups) {
+    const cur = statsByBank.get(g.bankId) ?? { draft: 0, published: 0, retired: 0 };
+    if (g.status === "DRAFT") cur.draft = g._count._all;
+    else if (g.status === "PUBLISHED") cur.published = g._count._all;
+    else cur.retired = g._count._all;
+    statsByBank.set(g.bankId, cur);
+  }
+
+  const materialItems: MaterialItem[] = materials.map((m) => ({
     id: m.id,
     fileName: m.fileName,
     sizeBytes: m.sizeBytes,
     charCount: m.charCount,
     status: m.status,
     parseError: m.parseError,
+    linkedBanks: m._count.banks,
+    canRetry: m.status === "FAILED" && !!m.relPath,
     createdAtLabel: TIME_FMT.format(m.createdAt),
   }));
-  const parsedCount = materials.filter((m) => m.status === "PARSED").length;
-  const totalChars = materials.reduce((sum, m) => sum + m.charCount, 0);
+
+  const bankItems: WorkbenchBank[] = banks.map((b) => ({
+    id: b.id,
+    title: b.title,
+    materialCount: b._count.materials,
+    ...(statsByBank.get(b.id) ?? { draft: 0, published: 0, retired: 0 }),
+    createdAtLabel: TIME_FMT.format(b.createdAt),
+  }));
+
+  const examItems: WorkbenchExam[] = exams.map((e) => ({
+    id: e.id,
+    title: e.title,
+    className: e.class.name,
+    status: e.status,
+    windowLabel: WINDOW_LABEL[examWindow(e)],
+    questionCount: e._count.questions,
+    totalPoints: e.totalPoints,
+    attemptCount: e._count.attempts,
+    createdAtLabel: TIME_FMT.format(e.createdAt),
+  }));
+
+  const publishedTotal = bankItems.reduce((s, b) => s + b.published, 0);
 
   return (
     <AppShell
       role="TEACHER"
       userName={session.name}
-      subtitle="考试与题库 · 资料准备"
+      subtitle="考试与题库 · 工作台"
       nav={teacherNav()}
     >
-      <div className="w-full space-y-5">
-        <StatStrip
-          items={[
-            { label: "资料", value: materials.length, unit: "份" },
-            { label: "已解析", value: parsedCount, unit: "份" },
-            { label: "可用文字", value: totalChars.toLocaleString(), unit: "字" },
-            { label: "题库 / 已审核题", value: `${bankCount} / ${publishedCount}`, unit: "个" },
-          ]}
-        />
-
-        <div>
-          <SectionTitle
-            title="上传资料"
-            desc="资料只属于你自己，可以发布到你带的任意班级；其他教师看不到。"
-            action={
-              <div className="flex shrink-0 gap-2">
-                <Link href="/teacher/exam/banks" className="btn btn-ghost">
-                  题库与 AI 出题
-                </Link>
-                <Link href="/teacher/exam/exams" className="btn btn-primary">
-                  考试与结果
-                </Link>
-              </div>
-            }
-          />
-          <MaterialUploader classes={classes} />
-        </div>
-
-        <div>
-          <SectionTitle
-            title="我的资料"
-            desc="解析成功后再由 AI 生成题目。扫描件、加密文档会标记为解析失败。"
-          />
-          {items.length === 0 ? (
-            <Empty title="还没有上传资料" desc="先上传一份课件或讲义，后续出题都基于这里的内容。" />
-          ) : (
-            <MaterialList items={items} />
-          )}
-        </div>
-
-        <p className="text-[11px] leading-relaxed text-sub">
-          资料上传、AI 出题、组卷发布、学生考试与成绩报告已接通；练习模式与错题本为后续可选增强。
-        </p>
-      </div>
+      <ExamWorkbench
+        materialItems={materialItems}
+        banks={bankItems}
+        exams={examItems}
+        classes={classes}
+        bankOptions={bankItems.map((b) => ({ id: b.id, title: b.title, published: b.published }))}
+        stats={{
+          materials: materials.length,
+          parsed: materials.filter((m) => m.status === "PARSED").length,
+          chars: materials.reduce((s, m) => s + m.charCount, 0),
+          banks: bankItems.length,
+          published: publishedTotal,
+        }}
+      />
     </AppShell>
   );
 }

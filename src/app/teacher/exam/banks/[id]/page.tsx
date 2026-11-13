@@ -1,16 +1,10 @@
-/**
- * 题库详情：AI 生成 + 逐题审核。
- *
- * 生成结果一律先落 DRAFT；P2 组卷只会挑 PUBLISHED 的题。
- */
-import Link from "next/link";
+/** 题库详情（v2）：关联资料 + 任务化 AI 出题 + 逐题审核。 */
 import { notFound } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
-import { SectionTitle, StatStrip } from "@/components/ui";
-import { GeneratePanel } from "@/components/exam/generate-panel";
-import { QuestionList, type QuestionItem } from "@/components/exam/question-list";
+import { BankDetail, type BankQuestion } from "@/components/exam/bank-detail";
 import { requireTeacherPage } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db";
+import { listActiveJobs } from "@/lib/exam/generation";
 import { teacherNav } from "@/lib/nav";
 import type { Difficulty, QuestionType } from "@/lib/exam/types";
 
@@ -26,16 +20,20 @@ export default async function BankDetailPage({ params }: { params: Promise<{ id:
 
   const bank = await prisma.questionBank.findFirst({
     where: { id, teacherId: session.uid },
-    select: { id: true, title: true, materialId: true },
+    select: { id: true, title: true },
   });
   if (!bank) notFound();
 
-  const [materials, questions] = await Promise.all([
+  const [materials, links, questions, jobs] = await Promise.all([
     prisma.examMaterial.findMany({
       where: { teacherId: session.uid, status: "PARSED" },
       orderBy: { createdAt: "desc" },
-      take: 50,
+      take: 100,
       select: { id: true, fileName: true, charCount: true },
+    }),
+    prisma.questionBankMaterial.findMany({
+      where: { bankId: id },
+      select: { materialId: true },
     }),
     prisma.question.findMany({
       where: { bankId: id },
@@ -52,11 +50,14 @@ export default async function BankDetailPage({ params }: { params: Promise<{ id:
         chapter: true,
         points: true,
         status: true,
+        materialId: true,
       },
     }),
+    listActiveJobs(id, session.uid),
   ]);
 
-  const items: QuestionItem[] = questions.map((q) => ({
+  const linked = new Set(links.map((l) => l.materialId));
+  const items: BankQuestion[] = questions.map((q) => ({
     id: q.id,
     type: q.type as QuestionType,
     stem: q.stem,
@@ -67,39 +68,18 @@ export default async function BankDetailPage({ params }: { params: Promise<{ id:
     chapter: q.chapter,
     points: q.points,
     status: q.status,
+    materialId: q.materialId,
   }));
-  const draft = items.filter((q) => q.status === "DRAFT").length;
-  const published = items.filter((q) => q.status === "PUBLISHED").length;
 
   return (
-    <AppShell
-      role="TEACHER"
-      userName={session.name}
-      subtitle={`考试与题库 · ${bank.title}`}
-      nav={teacherNav()}
-    >
-      <div className="w-full space-y-5">
-        <Link href="/teacher/exam/banks" className="text-[11.5px] font-semibold text-brand">
-          ← 返回题库列表
-        </Link>
-
-        <StatStrip
-          items={[
-            { label: "题目总数", value: items.length, unit: "道" },
-            { label: "待审核", value: draft, unit: "道" },
-            { label: "已审核", value: published, unit: "道" },
-          ]}
-        />
-
-        <SectionTitle
-          title={`题库：${bank.title}`}
-          desc="选择一份已解析的资料，设置题型数量与难度；生成后逐题检查答案与解析，审核通过才能用于组卷。"
-        />
-        <GeneratePanel bankId={id} materials={materials} defaultMaterialId={bank.materialId} />
-
-        <SectionTitle title="题目" desc="AI 生成的内容可能有误，发布前请教师复核。" />
-        <QuestionList questions={items} />
-      </div>
+    <AppShell role="TEACHER" userName={session.name} subtitle={`考试与题库 · ${bank.title}`} nav={teacherNav()}>
+      <BankDetail
+        bankId={id}
+        bankTitle={bank.title}
+        materials={materials.map((m) => ({ ...m, linked: linked.has(m.id) }))}
+        questions={items}
+        activeJob={jobs[0] ?? null}
+      />
     </AppShell>
   );
 }

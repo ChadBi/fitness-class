@@ -43,7 +43,8 @@ export function normalizeAnswerText(type: QuestionType, raw: string | null | und
       return "";
     }
     case "FILL_BLANK":
-      return s.replace(/\s+/g, " ").trim().toLowerCase();
+      // 教师可用 | 分隔多个等价答案；判分时去空格与标点，容忍全半角与大小写
+      return s.replace(/[\s\p{P}\p{S}]/gu, "").toLowerCase();
   }
 }
 
@@ -89,9 +90,15 @@ export function gradeAttempt(rows: GradeRow[], answers: Map<string, string | nul
     const snap: QuestionSnapshot = questionSnapshotSchema.parse(row.snapshot);
     const rawAnswer = answers.get(row.examQuestionId) ?? null;
     const userAnswer = foldWidth((rawAnswer ?? "").trim());
-    const expected = normalizeAnswerText(snap.type, snap.answer, snap.options.length);
     const given = normalizeAnswerText(snap.type, rawAnswer, snap.options.length);
-    const isCorrect = given.length > 0 && given === expected;
+    const accepted =
+      snap.type === "FILL_BLANK"
+        ? snap.answer
+            .split("|")
+            .map((a) => normalizeAnswerText(snap.type, a, snap.options.length))
+            .filter(Boolean)
+        : [normalizeAnswerText(snap.type, snap.answer, snap.options.length)];
+    const isCorrect = given.length > 0 && accepted.includes(given);
 
     const points = Number(row.points) || 0;
     const gained = isCorrect ? points : 0;
@@ -106,7 +113,7 @@ export function gradeAttempt(rows: GradeRow[], answers: Map<string, string | nul
       type: snap.type,
       stem: snap.stem,
       options: snap.options,
-      correctAnswer: snap.answer,
+      correctAnswer: snap.type === "FILL_BLANK" ? snap.answer.replace(/\|/g, " / ") : snap.answer,
       userAnswer,
       analysis: snap.analysis,
       chapter: snap.chapter ?? null,

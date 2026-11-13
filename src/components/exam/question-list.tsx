@@ -144,7 +144,7 @@ export function QuestionList({ questions }: { questions: QuestionItem[] }) {
                 )}
                 <div className="grid gap-3 sm:grid-cols-2">
                   <div>
-                    <label className="label">正确答案</label>
+                    <label className="label">正确答案{q.type === "FILL_BLANK" ? "（多个等价答案用 | 分隔）" : ""}</label>
                     <input
                       className="input"
                       value={form.answer}

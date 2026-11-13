@@ -1,0 +1,39 @@
+/**
+ * 考试窗口到期后的惰性自动收卷。
+ *
+ * 不引入定时任务：教师打开工作台/考试列表时扫描该教师名下
+ * status=PUBLISHED 且 endAt 已过的考试，按已保存答案自动交卷并置 CLOSED。
+ * updateMany 带 status 条件，重复调用不会重复计分。
+ */
+import { prisma } from "@/lib/db";
+import type { Prisma } from "@prisma/client";
+import { autoSubmitPending } from "./submit";
+
+async function closeMatching(where: Prisma.ExamWhereInput): Promise<number> {
+  const expired = await prisma.exam.findMany({
+    where: { status: "PUBLISHED", endAt: { lt: new Date() }, ...where },
+    select: { id: true },
+    take: 50,
+  });
+
+  let closed = 0;
+  for (const exam of expired) {
+    await autoSubmitPending(exam.id);
+    const res = await prisma.exam.updateMany({
+      where: { id: exam.id, status: "PUBLISHED" },
+      data: { status: "CLOSED" },
+    });
+    closed += res.count;
+  }
+  return closed;
+}
+
+/** 教师工作台：收自己名下所有到期考试 */
+export async function autoCloseExpiredExams(teacherId: string): Promise<number> {
+  return closeMatching({ class: { teacherId } });
+}
+
+/** 学生端：收本班到期考试，保证成绩与报告不会因为教师没上线而卡住 */
+export async function autoCloseExpiredForClass(classId: string): Promise<number> {
+  return closeMatching({ classId });
+}

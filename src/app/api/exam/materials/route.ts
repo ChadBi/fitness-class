@@ -19,8 +19,6 @@ export const dynamic = "force-dynamic";
 const createSchema = z.object({
   fileName: z.string().trim().min(1).max(200),
   size: z.number().int().positive().max(MAX_MATERIAL_BYTES, "单个资料不能超过 50MB"),
-  /** 只作归档，不参与权限判断；留空表示教师私有、之后可发布到任意班级 */
-  classId: z.string().trim().min(1).optional(),
 });
 
 export async function POST(req: Request) {
@@ -35,13 +33,12 @@ export async function POST(req: Request) {
     if (!parsed.success) {
       return jsonBadRequest(parsed.error.issues[0]?.message ?? "参数不合法");
     }
-    const { fileName, size, classId } = parsed.data;
+    const { fileName, size } = parsed.data;
 
     const ext = materialExtOf(fileName);
     if (!ext) return jsonBadRequest("只支持 PDF / DOCX / TXT / MD / XLSX");
 
-    // 填了班级就顺便校验确实是自己带的班
-    const session = await requireExamTeacher(classId);
+    const session = await requireExamTeacher();
     const id = crypto.randomBytes(16).toString("hex");
     const relPath = examMaterialRelPath(id, ext);
 
@@ -52,7 +49,6 @@ export async function POST(req: Request) {
       data: {
         id,
         teacherId: session.uid,
-        classId: classId ?? null,
         fileName,
         mime: MIME_BY_EXT[ext],
         sizeBytes: size,
@@ -91,7 +87,7 @@ export async function GET() {
         charCount: true,
         status: true,
         parseError: true,
-        classId: true,
+        relPath: true,
         createdAt: true,
       },
     });

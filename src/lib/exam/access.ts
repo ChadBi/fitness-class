@@ -37,19 +37,19 @@ export async function loadOwnedBank(id: string) {
   const session = await requireExamTeacher();
   const bank = await prisma.questionBank.findFirst({
     where: { id, teacherId: session.uid },
-    select: { id: true, title: true, teacherId: true, materialId: true, classId: true },
+    select: { id: true, title: true, teacherId: true },
   });
   return bank ? { session, bank } : null;
 }
 
-/** 取自己名下已解析成功的资料（含正文，供 AI 出题） */
-export async function loadOwnedParsedMaterial(id: string) {
+/** 批量取自己名下已解析成功的资料（含正文），供多资料出题 */
+export async function loadOwnedParsedMaterials(ids: string[]) {
   const session = await requireExamTeacher();
-  const material = await prisma.examMaterial.findFirst({
-    where: { id, teacherId: session.uid, status: "PARSED" },
+  const materials = await prisma.examMaterial.findMany({
+    where: { id: { in: ids }, teacherId: session.uid, status: "PARSED" },
     select: { id: true, fileName: true, textContent: true, charCount: true, teacherId: true },
   });
-  return material?.textContent ? { session, material } : null;
+  return { session, materials: materials.filter((m) => !!m.textContent) };
 }
 
 /** 取自己名下的题目（经题库反查归属） */

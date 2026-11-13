@@ -41,6 +41,15 @@ export async function POST(req: Request, ctx: Ctx) {
     if (!loaded) return NextResponse.json({ ok: false, error: "题库不存在" }, { status: 404 });
     const { session, bank } = loaded;
 
+    const materialId = parsed.data.materialId ?? null;
+    if (materialId) {
+      const own = await prisma.examMaterial.findFirst({
+        where: { id: materialId, teacherId: session.uid },
+        select: { id: true },
+      });
+      if (!own) return jsonBadRequest("来源资料不存在");
+    }
+
     const { questions, skipped } = normalizeGeneratedQuestions(parsed.data.questions);
     if (questions.length === 0) {
       return jsonBadRequest("没有可用的题目：模型输出均不合规或都是简答题");
@@ -67,6 +76,7 @@ export async function POST(req: Request, ctx: Ctx) {
         aiModel: AI_MODEL,
         promptRev: PROMPT_REVISION,
         status: "DRAFT" as const,
+        materialId,
       })),
     });
 
@@ -76,7 +86,6 @@ export async function POST(req: Request, ctx: Ctx) {
       actorRole: session.role,
       action: "EXAM_QUESTIONS_GENERATE",
       summary: `AI 出题：${bank.title} 新增 ${kept.length} 道草稿`,
-      classId: bank.classId,
       detail: { bankId: id, created: kept.length, skipped, duplicates: removed },
     });
 

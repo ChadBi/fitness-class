@@ -11,12 +11,12 @@ import fs from "node:fs/promises";
 import ExcelJS from "exceljs";
 import mammoth from "mammoth";
 import { extractText, getDocumentProxy } from "unpdf";
-import { MAX_MATERIAL_CHARS, type MaterialExt } from "./types";
+import type { MaterialExt } from "./types";
 
 export interface ParsedMaterial {
   text: string;
   charCount: number;
-  /** 是否因超过 MAX_MATERIAL_CHARS 被截断 */
+  /** 全文入库，恒为 false；保留字段只为兼容旧调用方 */
   truncated: boolean;
 }
 
@@ -119,7 +119,6 @@ export async function parseMaterial(absPath: string, ext: MaterialExt): Promise<
     throw new Error("没有提取到文字，可能是扫描件、空文件或加密文档");
   }
 
-  const truncated = text.length > MAX_MATERIAL_CHARS;
-  const finalText = truncated ? text.slice(0, MAX_MATERIAL_CHARS) : text;
-  return { text: finalText, charCount: finalText.length, truncated };
+  // 原始文件解析成功后会被删除，所以文本必须全文入库，不能截断
+  return { text, charCount: text.length, truncated: false };
 }

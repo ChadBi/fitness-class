@@ -88,7 +88,7 @@ async function main() {
   let examId: string | null = null;
   try {
     const bank = await prisma.questionBank.create({
-      data: { title: TAG + "题库", teacherId: teacher.id, classId: cls.id, source: "AI" },
+      data: { title: TAG + "题库", teacherId: teacher.id, source: "AI" },
       select: { id: true },
     });
     bankId = bank.id;

@@ -20,7 +20,10 @@ const createSchema = z.object({
   bankId: z.string().min(1),
   title: z.string().trim().min(1, "请填写考试名称").max(100),
   count: z.number().int().min(1).max(50),
+  /** 留空则逐题取 Question.points */
   points: z.number().min(0.5).max(100).optional(),
+  /** 换一套卷时换个种子，同种子结果稳定 */
+  seed: z.number().int().min(0).max(2_000_000_000).optional(),
   startAt: z.string().trim().min(1).optional(),
   endAt: z.string().trim().min(1).optional(),
 });
@@ -29,6 +32,46 @@ function parseDate(s?: string): Date | null | undefined {
   if (s === undefined) return undefined;
   const d = new Date(s);
   return Number.isNaN(d.getTime()) ? null : d;
+}
+
+/** 洗牌后按章节轮询抽题：既随机，又避免整卷集中在同一知识点 */
+function pickQuestions<T extends { chapter: string | null }>(all: T[], count: number, seed?: number): T[] {
+  const shuffled = all.slice();
+  let s = seed ?? Math.floor(Math.random() * 2_000_000_000);
+  const rnd = () => {
+    s = (s * 1664525 + 1013904223) % 4294967296;
+    return s / 4294967296;
+  };
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(rnd() * (i + 1));
+    const a = shuffled[i]!;
+    shuffled[i] = shuffled[j]!;
+    shuffled[j] = a;
+  }
+
+  const groups = new Map<string, T[]>();
+  for (const q of shuffled) {
+    const key = q.chapter?.trim() || "__none__";
+    const g = groups.get(key) ?? [];
+    g.push(q);
+    groups.set(key, g);
+  }
+
+  const keys = Array.from(groups.keys());
+  const out: T[] = [];
+  while (out.length < count) {
+    let added = false;
+    for (const key of keys) {
+      const g = groups.get(key)!;
+      if (g.length) {
+        out.push(g.shift()!);
+        added = true;
+        if (out.length >= count) break;
+      }
+    }
+    if (!added) break;
+  }
+  return out;
 }
 
 export async function POST(req: Request) {
@@ -41,7 +84,7 @@ export async function POST(req: Request) {
     }
     const parsed = createSchema.safeParse(body);
     if (!parsed.success) return jsonBadRequest(parsed.error.issues[0]?.message ?? "参数不合法");
-    const { classId, bankId, title, count, points = 2 } = parsed.data;
+    const { classId, bankId, title, count, points, seed } = parsed.data;
 
     // 班级归属校验在这里完成；资源边界仍是 teacherId
     const session = await requireExamTeacher(classId);
@@ -56,10 +99,9 @@ export async function POST(req: Request) {
     if (startAt === null || endAt === null) return jsonBadRequest("考试时间格式不合法");
     if (startAt && endAt && startAt >= endAt) return jsonBadRequest("结束时间必须晚于开始时间");
 
-    const questions = await prisma.question.findMany({
+    const all = await prisma.question.findMany({
       where: { bankId, status: "PUBLISHED" },
-      orderBy: { createdAt: "asc" },
-      take: count,
+      take: 200,
       select: {
         id: true,
         type: true,
@@ -69,12 +111,17 @@ export async function POST(req: Request) {
         analysis: true,
         difficulty: true,
         chapter: true,
+        points: true,
       },
     });
-    if (questions.length === 0) return jsonBadRequest("该题库还没有已审核的题目，请先在题库页审核通过");
-    if (questions.length < count) {
-      return jsonBadRequest(`已审核题目只有 ${questions.length} 道，不足 ${count} 道`);
+    if (all.length === 0) return jsonBadRequest("该题库还没有已审核的题目，请先在题库页审核通过");
+    if (all.length < count) {
+      return jsonBadRequest(`已审核题目只有 ${all.length} 道，不足 ${count} 道`);
     }
+    // 不再取最老的前 N 道：洗牌后按章节轮询，兼顾随机与知识点覆盖
+    const questions = pickQuestions(all, count, seed);
+    const perQuestionPoints = questions.map((q) => points ?? (Number(q.points) || 2));
+    const totalPoints = perQuestionPoints.reduce((s, p) => s + p, 0);
 
     const snapshots = questions.map((q) =>
       questionSnapshotSchema.parse({
@@ -99,7 +146,7 @@ export async function POST(req: Request) {
           status: "DRAFT",
           startAt: startAt ?? null,
           endAt: endAt ?? null,
-          totalPoints: questions.length * points,
+          totalPoints,
         },
         select: { id: true },
       });
@@ -108,7 +155,7 @@ export async function POST(req: Request) {
           examId: created.id,
           questionId: questions[i]!.id,
           snapshot: s as never,
-          points,
+          points: perQuestionPoints[i]!,
           orderNo: i,
         })),
       });

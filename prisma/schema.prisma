@@ -96,12 +96,10 @@ model ClassGroup {
   /// 演示数据标记：只有带此标记的班级才会被「清空演示数据」删除
   isDemo     Boolean     @default(false)
 
-  students      Student[]
-  batches       Batch[]
-  /// 归档用的资料/题库（权限只看 teacherId），以及发布到本班的考试
-  examMaterials ExamMaterial[]
-  questionBanks QuestionBank[]
-  exams         Exam[]
+  students Student[]
+  batches  Batch[]
+  /// 班级只作为考试的发布目标；资料与题库归教师所有，不按班级归档
+  exams    Exam[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -402,44 +400,82 @@ enum AttemptStatus {
   SUBMITTED
 }
 
-/// 教师私有资料 + 解析后的纯文本。teacherId 是资源边界，classId 仅作归档
+/// 教师私有资料。解析成功即删原始文件，只留全文 textContent 供 AI 出题
 model ExamMaterial {
   id          String         @id @default(cuid())
   teacherId   String
   teacher     User           @relation(fields: [teacherId], references: [id])
-  classId     String?
-  class       ClassGroup?    @relation(fields: [classId], references: [id], onDelete: SetNull)
   fileName    String
   mime        String
   sizeBytes   Int
-  /// 相对 MEDIA_DIR，如 exam/materials/<cuid>.pdf
-  relPath     String
+  /// 仅解析失败时指向保留的原件；PARSED 后为 null（原件已删）
+  relPath     String?
+  /// 解析后的全文，不再截断；AI 出题只读这里
   textContent String?        @db.Text
   charCount   Int            @default(0)
   status      MaterialStatus @default(UPLOADING)
   parseError  String?
   createdAt   DateTime       @default(now())
-  banks       QuestionBank[]
+  banks       QuestionBankMaterial[]
+  questions   Question[]
 
   @@index([teacherId, createdAt])
 }
 
-/// 教师私有题库：可发布到该教师名下任意班级，不可跨教师共享
+/// 题库 ↔ 资料：一个题库可关联多份资料，一份资料可被多个题库复用
+model QuestionBankMaterial {
+  bankId     String
+  materialId String
+  bank       QuestionBank @relation(fields: [bankId], references: [id], onDelete: Cascade)
+  material   ExamMaterial @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  createdAt  DateTime     @default(now())
+
+  @@id([bankId, materialId])
+  @@index([materialId])
+}
+
+/// 教师私有题库：空题库创建后再关联资料，不可跨教师共享
 model QuestionBank {
-  id         String         @id @default(cuid())
+  id         String                @id @default(cuid())
   title      String
   teacherId  String
-  teacher    User           @relation(fields: [teacherId], references: [id])
-  classId    String?
-  class      ClassGroup?    @relation(fields: [classId], references: [id], onDelete: SetNull)
-  materialId String?
-  material   ExamMaterial?  @relation(fields: [materialId], references: [id], onDelete: SetNull)
-  source     QuestionSource @default(AI)
+  teacher    User                  @relation(fields: [teacherId], references: [id])
+  source     QuestionSource        @default(AI)
+  materials  QuestionBankMaterial[]
   questions  Question[]
   exams      Exam[]
-  createdAt  DateTime       @default(now())
+  jobs       GenerationJob[]
+  createdAt  DateTime              @default(now())
 
   @@index([teacherId])
+}
+
+enum GenerationJobStatus {
+  PENDING
+  RUNNING
+  DONE
+  FAILED
+}
+
+/// 服务端出题任务：分批生成即落草稿，前端只轮询推进，刷新/断网可恢复
+model GenerationJob {
+  id          String              @id @default(cuid())
+  bankId      String
+  bank        QuestionBank        @relation(fields: [bankId], references: [id], onDelete: Cascade)
+  teacherId   String
+  status      GenerationJobStatus @default(PENDING)
+  /// { typeCounts, difficulty, topic, customPrompt, materialIds, specs }
+  params      Json
+  total       Int                 @default(0)
+  created     Int                 @default(0)
+  batches     Int                 @default(0)
+  doneBatches Int                 @default(0)
+  round       Int                 @default(0)
+  error       String?
+  createdAt   DateTime            @default(now())
+  updatedAt   DateTime            @updatedAt
+
+  @@index([bankId, status])
 }
 
 /// 题目本体。answer/analysis 只在教师端与判分服务端可见，学生端 DTO 必须裁剪
@@ -461,6 +497,9 @@ model Question {
   aiModel    String?
   promptRev  Int              @default(1)
   status     QuestionStatus   @default(DRAFT)
+  /// 题目出自哪份资料，用于按来源筛选；资料删除后保留题目
+  materialId String?
+  material   ExamMaterial?    @relation(fields: [materialId], references: [id], onDelete: SetNull)
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
   examRefs   ExamQuestion[]
