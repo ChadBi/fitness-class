@@ -17,6 +17,8 @@ export type IconName =
   | "demo"
   | "aerobics"
   | "exam"
+  | "kb"
+  | "agent"
   | "logout";
 
 const PATHS: Record<IconName, React.ReactNode> = {
@@ -25,6 +27,19 @@ const PATHS: Record<IconName, React.ReactNode> = {
       <path d="M5.5 4.5h11A1.5 1.5 0 0 1 18 6v13.5H7A1.5 1.5 0 0 1 5.5 18z" />
       <path d="M8.5 9h6M8.5 12.5h6" />
       <path d="M8.5 16h3" />
+    </>
+  ),
+  kb: (
+    <>
+      <path d="M4.5 5.5A2.5 2.5 0 0 1 7 3h11.5v16H7a2.5 2.5 0 0 0-2.5 2.5z" />
+      <path d="M7 15.5h11.5" />
+      <path d="M9 7.5h6.5M9 11h4.5" />
+    </>
+  ),
+  agent: (
+    <>
+      <path d="M4.5 6.5A2.5 2.5 0 0 1 7 4h10a2.5 2.5 0 0 1 2.5 2.5v7A2.5 2.5 0 0 1 17 16H10l-4.5 3.5V16H7a2.5 2.5 0 0 1-2.5-2.5z" />
+      <path d="M9 9.5h.01M12 9.5h.01M15 9.5h.01" />
     </>
   ),
   classes: (

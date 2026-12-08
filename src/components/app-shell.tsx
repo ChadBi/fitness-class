@@ -4,6 +4,7 @@ import type { IconName } from "./icons";
 import { Icon } from "./icons";
 import { NavRail, MobileTabs } from "./nav-links";
 import { ThemeToggle } from "./theme-toggle";
+import { AgentDrawer } from "./agent/agent-drawer";
 
 export interface NavItem {
   href: string;
@@ -121,6 +122,7 @@ export function AppShell({
       </div>
 
       <MobileTabs items={nav} />
+      <AgentDrawer role={role} />
     </div>
   );
 }
