@@ -13,22 +13,52 @@
 
 interface Bucket {
   hits: number[];
+  expiresAt: number;
 }
 
 const buckets = new Map<string, Bucket>();
+const MAX_BUCKETS = 10_000;
+let opCount = 0;
 
 export const ACCOUNT_LIMIT = { max: 5, windowMs: 5 * 60 * 1000 };
 export const IP_LIMIT = { max: 40, windowMs: 5 * 60 * 1000 };
+export const AGENT_LIMIT = { max: 20, windowMs: 5 * 60 * 1000 };
 
-function prune(b: Bucket, windowMs: number) {
-  const cutoff = Date.now() - windowMs;
+function sweepExpired(now: number) {
+  for (const [k, b] of buckets) {
+    if (b.expiresAt <= now) buckets.delete(k);
+  }
+  while (buckets.size > MAX_BUCKETS) {
+    const oldestKey = buckets.keys().next().value;
+    if (!oldestKey) break;
+    buckets.delete(oldestKey);
+  }
+}
+
+function maybeSweep(now: number) {
+  opCount++;
+  if (opCount % 200 === 0 || buckets.size > MAX_BUCKETS) {
+    sweepExpired(now);
+  }
+}
+
+function prune(key: string, b: Bucket, windowMs: number): boolean {
+  const now = Date.now();
+  const cutoff = now - windowMs;
   b.hits = b.hits.filter((t) => t > cutoff);
+  if (b.hits.length === 0) {
+    buckets.delete(key);
+    return false;
+  }
+  b.expiresAt = Math.max(b.expiresAt, now + windowMs);
+  return true;
 }
 
 export function isLocked(key: string, limit: { max: number; windowMs: number }): boolean {
+  maybeSweep(Date.now());
   const b = buckets.get(key);
   if (!b) return false;
-  prune(b, limit.windowMs);
+  if (!prune(key, b, limit.windowMs)) return false;
   return b.hits.length >= limit.max;
 }
 
@@ -36,16 +66,19 @@ export function isLocked(key: string, limit: { max: number; windowMs: number }):
 export function lockSeconds(key: string, limit: { max: number; windowMs: number }): number {
   const b = buckets.get(key);
   if (!b) return 0;
-  prune(b, limit.windowMs);
+  if (!prune(key, b, limit.windowMs)) return 0;
   if (b.hits.length < limit.max) return 0;
   const oldest = Math.min(...b.hits);
   return Math.max(1, Math.ceil((oldest + limit.windowMs - Date.now()) / 1000));
 }
 
 export function recordFailure(key: string, windowMs: number): void {
-  const b = buckets.get(key) ?? { hits: [] };
-  prune(b, windowMs);
-  b.hits.push(Date.now());
+  const now = Date.now();
+  maybeSweep(now);
+  const b = buckets.get(key) ?? { hits: [], expiresAt: now + windowMs };
+  prune(key, b, windowMs);
+  b.hits.push(now);
+  b.expiresAt = now + windowMs;
   buckets.set(key, b);
 }
 
@@ -61,3 +94,4 @@ export function resetAll(): void {
 
 export const accountKey = (loginName: string) => `acct:${loginName}`;
 export const ipKey = (ip: string) => `ip:${ip}`;
+export const agentKey = (userId: string) => `agent:${userId}`;
