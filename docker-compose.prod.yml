@@ -15,7 +15,7 @@ name: fitness-class
 services:
   db:
     # 国内服务器拉不到 Docker Hub 时，用 .env.production 里的 POSTGRES_IMAGE 换成镜像源
-    image: ${POSTGRES_IMAGE:-postgres:16-alpine}
+    image: ${POSTGRES_IMAGE:-pgvector/pgvector:pg16}
     restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-fitness}
@@ -72,6 +72,11 @@ services:
       AI_REASONING: ${AI_REASONING:-off}
       # 长输出（班级简报）在慢线路上会顶到超时，默认放宽到 90 秒
       AI_TIMEOUT_MS: ${AI_TIMEOUT_MS:-90000}
+      # 共享知识库向量模型（OpenAI 兼容，留空降级关键词检索）
+      EMBEDDING_API_KEY: ${EMBEDDING_API_KEY:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      EMBEDDING_MODEL: ${EMBEDDING_MODEL:-qwen3.7-text-embedding}
+      EMBEDDING_DIM: ${EMBEDDING_DIM:-1024}
       # 健美操示范视频存放目录（数据卷）
       MEDIA_DIR: /app/media
     volumes:

@@ -18,8 +18,9 @@ export async function GET() {
     await prisma.$queryRaw`SELECT 1`;
     db = true;
   } catch (e) {
-    error = e instanceof Error ? e.message.slice(0, 120) : "unknown";
-    console.error("[health] 数据库不可用：", error);
+    const detail = e instanceof Error ? e.message.slice(0, 120) : "unknown";
+    console.error("[health] 数据库不可用：", detail);
+    error = "database_unavailable";
   }
 
   return NextResponse.json(
