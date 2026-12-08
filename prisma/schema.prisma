@@ -67,7 +67,7 @@ model User {
   passwordHash       String
   role               Role
   displayName        String
-  /// 初始密码未改时为 true，登录后提示一次（不强制）
+  /// 未改初始密码为 true：页面守卫与 API 双向拦截，除账号设置页外全部跳转
   mustChangePassword Boolean      @default(true)
   status             ActiveStatus @default(ACTIVE)
 
@@ -75,10 +75,11 @@ model User {
   studentId String?  @unique
   student   Student? @relation(fields: [studentId], references: [id], onDelete: SetNull)
 
-  teachingClasses ClassGroup[]   @relation("TeacherClasses")
-  /// 教师私有的考试资料与题库（跨班可复用，跨教师不可见）
-  examMaterials   ExamMaterial[]
-  questionBanks   QuestionBank[]
+  teachingClasses    ClassGroup[]        @relation("TeacherClasses")
+  /// 知识库文档（PUBLIC 归管理员维护，TEACHER_PRIVATE 归教师私有）
+  kbDocuments        KbDocument[]
+  questionBanks      QuestionBank[]
+  agentConversations AgentConversation[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -100,6 +101,7 @@ model ClassGroup {
   batches  Batch[]
   /// 班级只作为考试的发布目标；资料与题库归教师所有，不按班级归档
   exams    Exam[]
+  kbGrants KbClassGrant[]
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -400,34 +402,89 @@ enum AttemptStatus {
   SUBMITTED
 }
 
-/// 教师私有资料。解析成功即删原始文件，只留全文 textContent 供 AI 出题
-model ExamMaterial {
-  id          String         @id @default(cuid())
-  teacherId   String
-  teacher     User           @relation(fields: [teacherId], references: [id])
-  fileName    String
-  mime        String
-  sizeBytes   Int
-  /// 仅解析失败时指向保留的原件；PARSED 后为 null（原件已删）
-  relPath     String?
-  /// 解析后的全文，不再截断；AI 出题只读这里
-  textContent String?        @db.Text
-  charCount   Int            @default(0)
-  status      MaterialStatus @default(UPLOADING)
-  parseError  String?
-  createdAt   DateTime       @default(now())
-  banks       QuestionBankMaterial[]
-  questions   Question[]
-
-  @@index([teacherId, createdAt])
+enum KbScope {
+  PUBLIC
+  TEACHER_PRIVATE
 }
 
-/// 题库 ↔ 资料：一个题库可关联多份资料，一份资料可被多个题库复用
+enum KbIndexStatus {
+  PENDING
+  INDEXING
+  READY
+  FAILED
+}
+
+enum AgentSender {
+  USER
+  ASSISTANT
+}
+
+/// 共享知识库文档（同时服务「AI 出题」与「智能体 RAG」）。
+/// 解析成功后保留原始文件供在线预览/下载，同时存全文 textContent 与切片 KbChunk。
+model KbDocument {
+  id             String                 @id @default(cuid())
+  scope          KbScope                @default(TEACHER_PRIVATE)
+  ownerId        String
+  owner          User                   @relation(fields: [ownerId], references: [id])
+  fileName       String
+  mime           String
+  sizeBytes      Int
+  /// 仅解析失败时指向保留的原件；PARSED 后为 null（原件已删）
+  relPath        String?
+  /// 解析后的全文，供 AI 出题按大块读取
+  textContent    String?                @db.Text
+  charCount      Int                    @default(0)
+  status         MaterialStatus         @default(UPLOADING)
+  parseError     String?
+  indexStatus    KbIndexStatus          @default(PENDING)
+  chunkCount     Int                    @default(0)
+  indexError     String?
+  embeddingModel String?
+  createdAt      DateTime               @default(now())
+  updatedAt      DateTime               @updatedAt
+  chunks         KbChunk[]
+  classGrants    KbClassGrant[]
+  banks          QuestionBankMaterial[]
+  questions      Question[]
+
+  @@index([ownerId, createdAt])
+  @@index([scope, status])
+}
+
+/// 知识库切片（500–800 字）与向量，供智能体混合检索
+model KbChunk {
+  id         String                        @id @default(cuid())
+  documentId String
+  document   KbDocument                    @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  chunkIndex Int
+  section    String?
+  content    String                        @db.Text
+  charCount  Int                           @default(0)
+  embedding  Unsupported("vector(1024)")?
+  createdAt  DateTime                      @default(now())
+
+  @@unique([documentId, chunkIndex])
+  @@index([documentId])
+}
+
+/// 教师将私有文档授权给所带班级学生在智能体中检索
+model KbClassGrant {
+  documentId String
+  classId    String
+  document   KbDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  class      ClassGroup @relation(fields: [classId], references: [id], onDelete: Cascade)
+  createdAt  DateTime   @default(now())
+
+  @@id([documentId, classId])
+  @@index([classId])
+}
+
+/// 题库 ↔ 资料：一个题库可关联多份知识库文档，一份文档可被多个题库复用
 model QuestionBankMaterial {
   bankId     String
   materialId String
   bank       QuestionBank @relation(fields: [bankId], references: [id], onDelete: Cascade)
-  material   ExamMaterial @relation(fields: [materialId], references: [id], onDelete: Cascade)
+  material   KbDocument   @relation(fields: [materialId], references: [id], onDelete: Cascade)
   createdAt  DateTime     @default(now())
 
   @@id([bankId, materialId])
@@ -497,15 +554,45 @@ model Question {
   aiModel    String?
   promptRev  Int              @default(1)
   status     QuestionStatus   @default(DRAFT)
-  /// 题目出自哪份资料，用于按来源筛选；资料删除后保留题目
+  /// 题目出自哪份文档，用于按来源筛选；文档删除后保留题目
   materialId String?
-  material   ExamMaterial?    @relation(fields: [materialId], references: [id], onDelete: SetNull)
+  material   KbDocument?      @relation(fields: [materialId], references: [id], onDelete: SetNull)
   createdAt  DateTime         @default(now())
   updatedAt  DateTime         @updatedAt
   examRefs   ExamQuestion[]
 
   @@index([bankId, status])
   @@index([chapter])
+}
+
+/// 智能体会话
+model AgentConversation {
+  id        String         @id @default(cuid())
+  userId    String
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      Role
+  title     String
+  messages  AgentMessage[]
+  createdAt DateTime       @default(now())
+  updatedAt DateTime       @updatedAt
+
+  @@index([userId, updatedAt])
+}
+
+/// 智能体消息记录
+model AgentMessage {
+  id             String            @id @default(cuid())
+  conversationId String
+  conversation   AgentConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         AgentSender
+  content        String            @db.Text
+  toolCalls      Json?
+  citations      Json?
+  cards          Json?
+  model          String?
+  createdAt      DateTime          @default(now())
+
+  @@index([conversationId, createdAt])
 }
 
 /// 一次考试。startAt/endAt 是开放窗口（可空），不设答题时长；题目发布时快照冻结
