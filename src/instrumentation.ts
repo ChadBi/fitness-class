@@ -69,12 +69,22 @@ async function precompileRoutes() {
   const paths = [
     "/login",
     "/teacher",
+    "/teacher/exam",
+    "/teacher/kb",
+    "/teacher/agent",
+    "/teacher/aerobics",
     "/teacher/settings",
     "/me",
     "/me/advice",
+    "/me/exam",
+    "/me/agent",
+    "/me/aerobics",
     "/admin",
     "/admin/teachers",
     "/admin/demo",
+    "/admin/exam",
+    "/admin/kb",
+    "/admin/agent",
   ];
 
   // 动态路由需要真实 id，从库里取一个即可（没有数据就跳过）

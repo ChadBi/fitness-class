@@ -219,7 +219,9 @@ async function attemptOnce<T>(opts: ChatOptions, strict: boolean, model?: string
  * 因此对「格式解析失败」自动重试一次，并追加更强的格式约束 + 降低温度。
  * 网络层错误（DNS 抖动、连接被重置）也重试一次；超时、HTTP 错误码、未配置密钥不重试。
  */
-export async function chatJSON<T>(opts: ChatOptions & { retries?: number }): Promise<T> {
+export async function chatJSONWithModel<T>(
+  opts: ChatOptions & { retries?: number }
+): Promise<{ data: T; model: string }> {
   const cfg = aiConfig();
   if (!cfg.enabled) throw new AiError("未配置 DEEPSEEK_API_KEY", "no_key");
 
@@ -231,7 +233,8 @@ export async function chatJSON<T>(opts: ChatOptions & { retries?: number }): Pro
   for (let attempt = 0; attempt <= maxRetries; attempt++) {
     try {
       aiStats.calls++;
-      return await attemptOnce<T>(opts, attempt > 0, useModel);
+      const data = await attemptOnce<T>(opts, attempt > 0, useModel);
+      return { data, model: useModel };
     } catch (e) {
       lastErr = e;
       const kind = e instanceof AiError ? e.kind : "network";
@@ -265,6 +268,11 @@ export async function chatJSON<T>(opts: ChatOptions & { retries?: number }): Pro
     }
   }
   throw lastErr;
+}
+
+export async function chatJSON<T>(opts: ChatOptions & { retries?: number }): Promise<T> {
+  const { data } = await chatJSONWithModel<T>(opts);
+  return data;
 }
 
 /** 连通性测试：只发一句极短请求 */

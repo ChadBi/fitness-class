@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { PROMPT_REVISION } from "./revision";
 import { getClassInsight, HONOR_LINE } from "@/lib/insight";
 import { GRADE_LABEL } from "@/lib/standard";
-import { aiConfig, chatJSON, AiError } from "./client";
+import { aiConfig, chatJSONWithModel, AiError } from "./client";
 import type { Grade } from "@prisma/client";
 
 export interface ClassBriefContent {
@@ -273,6 +273,7 @@ export async function generateClassBrief(
 
   const cfg = aiConfig();
   let content: ClassBriefContent;
+  let usedModel = cfg.model;
   let fallbackReason: string | undefined;
 
   if (!cfg.enabled) {
@@ -280,11 +281,12 @@ export async function generateClassBrief(
     fallbackReason = "未配置 DEEPSEEK_API_KEY，当前为系统模板";
   } else {
     try {
-      const raw = await chatJSON<unknown>({
+      const res = await chatJSONWithModel<unknown>({
         system: BRIEF_SYSTEM,
         user: buildBriefPrompt(facts),
       });
-      const valid = validate(raw);
+      usedModel = res.model;
+      const valid = validate(res.data);
       if (valid) {
         content = valid;
       } else {
@@ -301,27 +303,34 @@ export async function generateClassBrief(
     }
   }
 
-  // 把原因随内容一起缓存，命中缓存时也能说清楚为什么不是 AI
+  // 把原因随内容一起带给展示层
   if (fallbackReason) content = { ...content, fallbackReason };
 
-  const existing = await prisma.aiArtifact.findFirst({
-    where: { type: "BRIEF", batchId, studentId: null, revision: PROMPT_REVISION },
-    select: { id: true },
-  });
   const data = {
     type: "BRIEF",
     batchId,
     studentId: null,
     prompt: buildBriefPrompt(facts),
     content: content as never,
-    model: content.source === "AI" ? cfg.model : "template",
+    model: content.source === "AI" ? usedModel : "template",
     revision: PROMPT_REVISION,
   };
-  if (existing) {
-    await prisma.aiArtifact.update({ where: { id: existing.id }, data: { ...data, createdAt: new Date() } });
-  } else {
-    await prisma.aiArtifact.create({ data });
-  }
+
+  // studentId 为 null 时 PG 唯一约束无法拦截重复行，事务内先清理再写入确保最多一条；
+  // 且当库里已有 AI 简报时，瞬时故障产生的模板不覆盖既有 AI 简报。
+  await prisma.$transaction(async (tx) => {
+    const existing = await tx.aiArtifact.findMany({
+      where: { type: "BRIEF", batchId, studentId: null, revision: PROMPT_REVISION },
+      select: { id: true, model: true },
+    });
+    if (content.source === "TEMPLATE" && existing.some((r) => r.model !== "template")) {
+      return;
+    }
+    await tx.aiArtifact.deleteMany({
+      where: { type: "BRIEF", batchId, studentId: null, revision: PROMPT_REVISION },
+    });
+    await tx.aiArtifact.create({ data });
+  });
 
   return { content, fallbackReason };
 }

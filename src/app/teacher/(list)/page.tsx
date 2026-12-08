@@ -334,10 +334,9 @@ export default async function TeacherHome({
       ) : (
         <div className="reveal-stagger grid gap-3 md:grid-cols-2">
           {cards.map((c) => (
-            <Link
+            <div
               key={c.id}
-              href={`/teacher/${c.id}`}
-              className="card card-interactive group block overflow-hidden"
+              className="card card-interactive group overflow-hidden"
             >
               <div className="relative border-b border-line px-4 py-3.5">
                 {/* 顶部发丝高光：hover 时主色亮起 */}
@@ -369,56 +368,63 @@ export default async function TeacherHome({
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 divide-x divide-line">
-                <div className="px-4 py-3">
-                  <div className="eyebrow">已测</div>
-                  <div className="num mt-1.5 text-[20px] leading-none text-ink">
-                    {c.tested}
-                    <span className="ml-0.5 text-[11px] text-sub">/{c.studentCount}</span>
+              <Link href={`/teacher/${c.id}`} className="block">
+                <div className="grid grid-cols-3 divide-x divide-line">
+                  <div className="px-4 py-3">
+                    <div className="eyebrow">已测</div>
+                    <div className="num mt-1.5 text-[20px] leading-none text-ink">
+                      {c.tested}
+                      <span className="ml-0.5 text-[11px] text-sub">/{c.studentCount}</span>
+                    </div>
+                  </div>
+                  <div className="px-4 py-3">
+                    <div className="eyebrow">均分</div>
+                    <div className="num mt-1.5 text-[20px] leading-none text-ink">
+                      {c.avg != null ? c.avg.toFixed(1) : "—"}
+                    </div>
+                  </div>
+                  <div className="px-4 py-3">
+                    <div className="eyebrow">达标率</div>
+                    <div
+                      className={`num mt-1.5 text-[20px] leading-none ${
+                        c.passRate == null
+                          ? "text-ink"
+                          : c.passRate >= 0.9
+                          ? "text-grade-excellent"
+                          : c.passRate >= 0.6
+                          ? "text-ink"
+                          : "text-grade-fail"
+                      }`}
+                    >
+                      {c.passRate != null ? `${(c.passRate * 100).toFixed(0)}%` : "—"}
+                    </div>
                   </div>
                 </div>
-                <div className="px-4 py-3">
-                  <div className="eyebrow">均分</div>
-                  <div className="num mt-1.5 text-[20px] leading-none text-ink">
-                    {c.avg != null ? c.avg.toFixed(1) : "—"}
-                  </div>
-                </div>
-                <div className="px-4 py-3">
-                  <div className="eyebrow">达标率</div>
-                  <div
-                    className={`num mt-1.5 text-[20px] leading-none ${
-                      c.passRate == null
-                        ? "text-ink"
-                        : c.passRate >= 0.9
-                        ? "text-grade-excellent"
-                        : c.passRate >= 0.6
-                        ? "text-ink"
-                        : "text-grade-fail"
-                    }`}
-                  >
-                    {c.passRate != null ? `${(c.passRate * 100).toFixed(0)}%` : "—"}
-                  </div>
-                </div>
-              </div>
 
-              {c.dist && c.tested > 0 && <GradeStrip dist={c.dist} total={c.tested} />}
+                {c.dist && c.tested > 0 && <GradeStrip dist={c.dist} total={c.tested} />}
+              </Link>
 
               <div className="border-t border-line bg-well/60 px-4 py-2">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[10.5px] text-sub">
                     {c.batchName ? `最新批次：${c.batchName}` : "尚无测试批次"}
                   </p>
-                  {c.studentCount === 0 && !c.batchName && (
-                    <form action={deleteClass}>
-                      <input type="hidden" name="id" value={c.id} />
-                      <button type="submit" className="text-[10.5px] font-semibold text-sub hover:text-grade-fail">
-                        删除
-                      </button>
-                    </form>
-                  )}
+                  <div className="flex items-center gap-3">
+                    {c.studentCount === 0 && !c.batchName && (
+                      <form action={deleteClass}>
+                        <input type="hidden" name="id" value={c.id} />
+                        <button type="submit" className="text-[10.5px] font-semibold text-sub hover:text-grade-fail">
+                          删除
+                        </button>
+                      </form>
+                    )}
+                    <Link href={`/teacher/${c.id}`} className="text-[11px] font-semibold text-brand hover:underline">
+                      进入总览 →
+                    </Link>
+                  </div>
                 </div>
               </div>
-            </Link>
+            </div>
           ))}
         </div>
       )}

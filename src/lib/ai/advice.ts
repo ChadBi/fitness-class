@@ -2,7 +2,7 @@ import { prisma } from "@/lib/db";
 import { PROMPT_REVISION } from "./revision";
 import { STANDARD, GRADE_LABEL } from "@/lib/standard";
 import type { BreakdownRow } from "@/lib/items";
-import { aiConfig, chatJSON, AiError } from "./client";
+import { aiConfig, chatJSONWithModel, AiError } from "./client";
 import { buildTemplateAdvice } from "./templates";
 import type { AdviceContent, StudentFacts } from "./types";
 
@@ -254,6 +254,7 @@ export async function getOrCreateAdvice(
 
   const cfg = aiConfig();
   let content: AdviceContent;
+  let usedModel = cfg.model;
   let fallbackReason: string | undefined;
 
   if (!cfg.enabled) {
@@ -261,11 +262,12 @@ export async function getOrCreateAdvice(
     fallbackReason = "未配置 DEEPSEEK_API_KEY，当前为内置模板";
   } else {
     try {
-      const raw = await chatJSON<unknown>({
+      const res = await chatJSONWithModel<unknown>({
         system: SYSTEM_PROMPT,
         user: buildUserPrompt(facts),
       });
-      const valid = validate(raw, facts);
+      usedModel = res.model;
+      const valid = validate(res.data, facts);
       if (!valid) {
         content = buildTemplateAdvice(facts);
         fallbackReason = "模型输出未通过校验（可能编造了不存在的项目），已回退模板";
@@ -282,34 +284,35 @@ export async function getOrCreateAdvice(
     }
   }
 
-  // 把原因随内容一起缓存
-  if (fallbackReason) content = { ...content, fallbackReason };
-
-  await prisma.aiArtifact.upsert({
-    where: {
-      type_studentId_batchId_revision: {
+  // 仅当 AI 真正生成成功时才写入永久缓存，避免瞬时故障把降级模板锁死
+  if (content.source === "AI") {
+    const promptText = buildUserPrompt(facts);
+    await prisma.aiArtifact.upsert({
+      where: {
+        type_studentId_batchId_revision: {
+          type: "ADVICE",
+          studentId,
+          batchId,
+          revision: PROMPT_REVISION,
+        },
+      },
+      create: {
         type: "ADVICE",
         studentId,
         batchId,
+        prompt: promptText,
+        content: content as never,
+        model: usedModel,
         revision: PROMPT_REVISION,
       },
-    },
-    create: {
-      type: "ADVICE",
-      studentId,
-      batchId,
-      prompt: buildUserPrompt(facts),
-      content: content as never,
-      model: content.source === "AI" ? cfg.model : "template",
-      revision: PROMPT_REVISION,
-    },
-    update: {
-      prompt: buildUserPrompt(facts),
-      content: content as never,
-      model: content.source === "AI" ? cfg.model : "template",
-      createdAt: new Date(),
-    },
-  });
+      update: {
+        prompt: promptText,
+        content: content as never,
+        model: usedModel,
+        createdAt: new Date(),
+      },
+    });
+  }
 
   return { content, fromCache: false, fallbackReason };
 }
