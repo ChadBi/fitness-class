@@ -1,11 +1,21 @@
 "use client";
 /**
- * 解剖模型资产试用页（试验性）。
- * 只验证「真实 3D 解剖模型 + 目标肌高亮」的视觉可行性，不接摄像头、不评分、不落库。
- * 数据来源：BodyParts3D 4.0（CC BY 4.0）；渲染核心改编自 ashemag/human-atlas（MIT）。
+ * 解剖模型 + 肌肉动作体感试用页（试验性）。
+ *
+ * 视觉：BodyParts3D 4.0 真实解剖模型（CC BY 4.0），目标肌红色高亮；
+ * 判定：复用现有 PoseStage 摄像头推理 + 肌肉动作规则，全部在浏览器本地完成。
+ * 本页不落库、不上传视频、不写任何国标成绩。
  */
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import AnatomyScene from "@/components/anatomy/anatomy-scene";
+import { PoseStage, type LiveFrame, type PoseStats } from "@/components/aerobics/pose-stage";
+import { extractFeatures } from "@/lib/pose/features";
+import {
+  actionForKeyword,
+  evaluateMuscleAction,
+  type MuscleAction,
+  type MuscleEvaluation,
+} from "@/lib/pose/muscle-actions";
 import {
   type Atlas,
   type SceneState,
@@ -40,6 +50,14 @@ export default function AnatomyDemoPage() {
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
 
+  const [action, setAction] = useState<MuscleAction | null>(null);
+  const [cameraOn, setCameraOn] = useState(false);
+  const [running, setRunning] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [stats, setStats] = useState<PoseStats | null>(null);
+  const [live, setLive] = useState<MuscleEvaluation | null>(null);
+  const lastEmit = useRef(0);
+
   useEffect(() => {
     const ctrl = new AbortController();
     fetch("/anatomy/atlas.json", { signal: ctrl.signal })
@@ -65,10 +83,12 @@ export default function AnatomyDemoPage() {
       .slice(0, 20);
   }, [atlas, query]);
 
-  const pick = (elements: string[]) => {
+  const selectMuscle = useCallback((elements: string[], name?: string) => {
     if (!elements.length) return;
     setState((s) => ({ ...s, selected: elements, isolate: false }));
-  };
+    setAction(name ? actionForKeyword(name) : null);
+    setLive(null);
+  }, []);
 
   const pickTarget = (keyword: string) => {
     if (!atlas) return;
@@ -76,8 +96,19 @@ export default function AnatomyDemoPage() {
       .filter((c) => c.name.toLowerCase().includes(keyword))
       .sort((a, b) => a.name.length - b.name.length)
       .slice(0, 4);
-    pick(names.flatMap((c) => c.elements));
+    selectMuscle(names.flatMap((c) => c.elements), names[0]?.name ?? keyword);
   };
+
+  const handleFrame = useCallback(
+    (frame: LiveFrame) => {
+      if (!action || !frame.norm) return;
+      const now = typeof performance !== "undefined" ? performance.now() : Date.now();
+      if (now - lastEmit.current < 120) return; // 约 8Hz 刷新 UI，避免 React 每帧重渲染
+      lastEmit.current = now;
+      setLive(evaluateMuscleAction(action, extractFeatures(frame.norm, frame.t)));
+    },
+    [action]
+  );
 
   const toggleSystem = (id: SystemId) => {
     setState((s) => ({
@@ -94,9 +125,9 @@ export default function AnatomyDemoPage() {
     <main className="anatomy-demo">
       <header className="anatomy-head">
         <div>
-          <p className="anatomy-eyebrow">试验性 · 资产验证</p>
-          <h1>3D 解剖模型试用</h1>
-          <p className="anatomy-sub">真实解剖网格 + 目标肌肉红色高亮；本页不接摄像头、不评分、不写入任何成绩。</p>
+          <p className="anatomy-eyebrow">试验性 · 体感动作验证</p>
+          <h1>3D 解剖模型 + 肌肉动作识别</h1>
+          <p className="anatomy-sub">选肌肉 → 做动作 → 摄像头实时判定 → 红色高亮反馈；不落库、不写国标成绩。</p>
         </div>
         <span className="anatomy-badge">BodyParts3D 4.0 · CC BY 4.0</span>
       </header>
@@ -104,22 +135,83 @@ export default function AnatomyDemoPage() {
       {error && <div className="anatomy-error">{error}</div>}
 
       <div className="anatomy-grid">
-        <section className="anatomy-stage">
-          {atlas && !error ? (
-            <AnatomyScene
-              atlas={atlas}
-              state={state}
-              onSelect={(id) => pick([id])}
-              onProgress={setProgress}
-              onError={setError}
-            />
-          ) : (
-            <div className="anatomy-loading">正在准备模型… {progress}%</div>
-          )}
-          {progress > 0 && progress < 100 && !error && (
-            <div className="anatomy-progress"><i style={{ width: `${progress}%` }} /></div>
-          )}
-        </section>
+        <div className="anatomy-left">
+          <section className="anatomy-stage">
+            {atlas && !error ? (
+              <AnatomyScene
+                atlas={atlas}
+                state={state}
+                onSelect={(id) => selectMuscle([id], parts.get(id)?.name)}
+                onProgress={setProgress}
+                onError={setError}
+              />
+            ) : (
+              <div className="anatomy-loading">正在准备模型… {progress}%</div>
+            )}
+            {progress > 0 && progress < 100 && !error && (
+              <div className="anatomy-progress"><i style={{ width: `${progress}%` }} /></div>
+            )}
+            {live?.hit && <div className="anatomy-hit">✓ 动作达标</div>}
+          </section>
+
+          <section className="anatomy-camera">
+            <div className="anatomy-camera-head">
+              <div>
+                <h2>摄像头判定</h2>
+                <p>{action ? action.cue : "先在右侧选一块目标肌肉"}</p>
+              </div>
+              <div className="anatomy-camera-actions">
+                <button
+                  type="button"
+                  onClick={() => { setCameraOn(true); setRunning(true); setCameraError(null); }}
+                  disabled={!action || cameraOn}
+                >
+                  {cameraOn ? "已开启" : "开始跟练"}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { setRunning(false); setCameraOn(false); setLive(null); }}
+                  disabled={!cameraOn}
+                >
+                  结束
+                </button>
+              </div>
+            </div>
+            <div className="anatomy-camera-body">
+              <div className="anatomy-camera-view">
+                <PoseStage
+                  cameraOn={cameraOn}
+                  running={running}
+                  onFrame={handleFrame}
+                  onStats={setStats}
+                  onError={setCameraError}
+                  highlight={live?.highlight}
+                  mirror
+                  hud={false}
+                />
+              </div>
+              <div className="anatomy-camera-score">
+                <div className="anatomy-score-num">{live ? live.score : "—"}<small>/100</small></div>
+                <p className="anatomy-score-msg">{cameraError ?? live?.message ?? "等待摄像头画面…"}</p>
+                {live && (
+                  <ul className="anatomy-checks">
+                    {live.checks.map((c) => (
+                      <li key={c.key} className={c.ok ? "ok" : c.value == null ? "unknown" : "bad"}>
+                        <span>{c.label}</span>
+                        <b>{c.value == null ? "未识别" : `${c.value.toFixed(0)}${c.unit} / ${c.target}`}</b>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {stats && (
+                  <p className="anatomy-stats">
+                    {stats.delegate} · {stats.fps} fps · {stats.visiblePoints}/33 点
+                  </p>
+                )}
+              </div>
+            </div>
+          </section>
+        </div>
 
         <aside className="anatomy-panel">
           <section>
@@ -141,13 +233,18 @@ export default function AnatomyDemoPage() {
               <ul className="anatomy-results">
                 {results.map((c) => (
                   <li key={c.id}>
-                    <button type="button" onClick={() => pick(c.elements)}>
+                    <button type="button" onClick={() => selectMuscle(c.elements, c.name)}>
                       {c.name} <span>{c.elements.length} 块</span>
                     </button>
                   </li>
                 ))}
               </ul>
             )}
+          </section>
+
+          <section>
+            <h2>当前动作</h2>
+            <p className="anatomy-selected">{action ? action.label : "尚未选择支持判定的肌肉"}</p>
           </section>
 
           <section>
