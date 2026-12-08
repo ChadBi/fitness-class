@@ -16,6 +16,7 @@ Next.js 15（App Router）· TypeScript · Tailwind CSS · Prisma · PostgreSQL�
 | `.env` | 密钥、本机数据库口令 | `cp .env.example .env`，至少改 `AUTH_SECRET` |
 | `.env.production` | 线上 compose 的强密码与密钥 | `cp .env.production.example .env.production`，逐项填写 |
 | `public/pose/` | MediaPipe wasm + 模型，约 48 MB（含 `.gz` 预压缩副本） | `npm run pose:assets`。**必须在 `npm install` 之后**：脚本从 `node_modules/@mediapipe/tasks-vision` 读版本、拷 wasm，再下载 `.task` 模型 |
+| `public/anatomy/` | 3D 解剖模型资产（BodyParts3D 4.0，约 35 MB gzip） | `npm run anatomy:assets`；国内网络慢时先本地 clone `ashemag/human-atlas`，用 `ANATOMY_SOURCE_DIR=/path/to/human-atlas npm run anatomy:assets`。试用页见 `docs/解剖模型资产试用.md` |
 | `pgdata/`（Docker 卷） | 数据库实体 | 本地 `db:up` → `db:push` → `db:seed`；生产从 `backups/fitness-*.sql.gz` 恢复 |
 | `media/` | 教师录制的示范视频 | 本地不用管，上传时自动建目录；生产在数据卷 `fitness-class-media`，从 `backups/media-*.tar.gz` 恢复 |
 | `.smoke.env` | 冒烟测试的登录 token | 只在跑浏览器验证脚本时需要，现场生成 |

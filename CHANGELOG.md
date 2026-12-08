@@ -6,6 +6,14 @@
 > **说明**：v0.1.0–v0.4.1 是本次（2026-12-08）根据 `git log` 与现有 tag **追认**的版本号，
 > 当时并未逐个打语义化 tag；从 v0.5.0 起按此规则递进。历史提交哈希均可在 `git log` 查到。
 
+## [Unreleased]
+
+### Added
+- 3D 解剖模型资产试用：`npm run anatomy:assets` 拉取 BodyParts3D 4.0（CC BY 4.0）打包资产；
+  `/teacher/anatomy-demo` 页可旋转人体、高亮目标肌肉、切换肌肉/骨骼层。
+- `npm run test:anatomy` 资产自检（缺资产时跳过）。
+- `docs/解剖模型资产试用.md` 与方案文档第七节补充资产选型与授权结论。
+
 ## [v0.5.0] — 2026-12-08（知识库与智能体）
 
 > 本次已按 `GIT_CONVENTIONS.md` 拆成 14 笔原子提交。

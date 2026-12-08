@@ -22,13 +22,14 @@
 
 **目标**：把小红书笔记里的课堂玩法以工程化方式落地，先做演示、不落库。
 
+- [x] 确定真实解剖模型资产：BodyParts3D 4.0（CC BY 4.0）+ `npm run anatomy:assets` + `/teacher/anatomy-demo` 试用页
 - [ ] 动作字典 `src/lib/pose/muscle-actions.ts`：肱二头肌弯举、三角肌侧平举、股四头肌深蹲、臀大肌臀桥
 - [ ] 复用 `angles.ts` / `features.ts` 实现目标角度判定与左右对称检测
 - [ ] 复用 `feedback.ts` 输出带实测数值的部位提示；新增 ≥12 项姿态单测
-- [ ] 教师端大屏演示模式（目标肌肉→示范→实时骨架→反馈→轮次得分），页面标注「试验性」
+- [ ] 教师端大屏演示模式（目标肌肉→解剖模型高亮→示范→实时骨架→反馈→轮次得分），页面标注「试验性」
 - [ ] 不落库、不上传视频；`scoringVersion: muscle-exp-v1`
 
-**验收门槛**：`test:pose` 全绿；无视频上传请求；红线圈检查（不写 `ScoreRecord`/`BatchResult`）通过。
+**验收门槛**：`test:pose` 与 `test:anatomy` 全绿；无视频上传请求；红线圈检查（不写 `ScoreRecord`/`BatchResult`）通过。
 
 ## v0.6.1 — 课堂轮次与权限
 
