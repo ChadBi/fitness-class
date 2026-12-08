@@ -56,3 +56,6 @@ scripts/.fake-cam.y4m
 
 # 本地开发上传的示范视频（线上在 Docker 数据卷 fitness-class-media）
 /media/
+
+# WorkBuddy 工作区记忆（本地续接用，不进版本库；目录本身保留）
+.workbuddy-ai/memory/
