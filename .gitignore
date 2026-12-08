@@ -24,6 +24,9 @@ pgdata/
 # 否则镜像里没有模型，训练页会 404。
 public/pose/
 
+# 解剖模型资产（BodyParts3D 4.0，约 35MB gzip），由 `npm run anatomy:assets` 生成，不进版本库。
+public/anatomy/
+
 # misc
 .DS_Store
 *.pem
