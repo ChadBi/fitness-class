@@ -35,6 +35,7 @@
     "test:regressions": "tsx scripts/test-regressions.ts",
     "test:anatomy": "tsx scripts/test-anatomy-assets.ts",
     "test:muscle": "tsx scripts/test-muscle-actions.ts",
+    "test:session": "tsx scripts/test-muscle-session.ts",
     "cleanup:exam-originals": "tsx scripts/cleanup-exam-originals.ts",
     "test:exam:e2e": "tsx scripts/test-exam-e2e.ts",
     "verify:exam": "tsx scripts/verify-exam-flow.ts",

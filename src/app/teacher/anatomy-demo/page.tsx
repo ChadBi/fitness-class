@@ -17,20 +17,21 @@ import {
   type MuscleEvaluation,
 } from "@/lib/pose/muscle-actions";
 import {
-  type Atlas,
-  type SceneState,
-  type SystemId,
-  type View,
-} from "@/lib/anatomy/types";
+  emptySession,
+  pushSample,
+  sessionSummary,
+  type MuscleSessionState,
+} from "@/lib/pose/muscle-session";
+import { type Atlas, type SceneState, type SystemId, type View } from "@/lib/anatomy/types";
 import "./demo.css";
 
-const TARGETS: Array<{ label: string; keyword: string }> = [
-  { label: "三角肌", keyword: "deltoid" },
-  { label: "肱二头肌", keyword: "biceps brachii" },
-  { label: "胸大肌", keyword: "pectoralis major" },
-  { label: "股四头肌", keyword: "quadriceps" },
-  { label: "臀大肌", keyword: "gluteus maximus" },
-  { label: "腓肠肌", keyword: "gastrocnemius" },
+const TARGETS: Array<{ label: string; keyword: string; supported: boolean }> = [
+  { label: "三角肌", keyword: "deltoid", supported: true },
+  { label: "肱二头肌", keyword: "biceps brachii", supported: true },
+  { label: "胸大肌", keyword: "pectoralis major", supported: true },
+  { label: "股四头肌", keyword: "quadriceps", supported: true },
+  { label: "臀大肌", keyword: "gluteus maximus", supported: false },
+  { label: "腓肠肌", keyword: "gastrocnemius", supported: false },
 ];
 
 const INITIAL: SceneState = {
@@ -42,6 +43,26 @@ const INITIAL: SceneState = {
   rotate: false,
   reset: 0,
 };
+
+/** 用 Web Audio 生成短提示音，不引入音频文件 */
+function beep(ctx: AudioContext | null, freq: number, durationMs = 90) {
+  if (!ctx || ctx.state !== "running") return;
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  osc.type = "sine";
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0.08, ctx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + durationMs / 1000);
+  osc.connect(gain).connect(ctx.destination);
+  osc.start();
+  osc.stop(ctx.currentTime + durationMs / 1000);
+}
+
+function formatClock(sec: number): string {
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+}
 
 export default function AnatomyDemoPage() {
   const [atlas, setAtlas] = useState<Atlas | null>(null);
@@ -56,6 +77,17 @@ export default function AnatomyDemoPage() {
   const [cameraError, setCameraError] = useState<string | null>(null);
   const [stats, setStats] = useState<PoseStats | null>(null);
   const [live, setLive] = useState<MuscleEvaluation | null>(null);
+  const [session, setSession] = useState<MuscleSessionState>(emptySession);
+  const sessionRef = useRef(session);
+  const [soundOn, setSoundOn] = useState(true);
+  const [mirror, setMirror] = useState(true);
+  const [fullscreen, setFullscreen] = useState(false);
+  const [elapsed, setElapsed] = useState(0);
+
+  const rootRef = useRef<HTMLElement>(null);
+  const audioRef = useRef<AudioContext | null>(null);
+  const prevStable = useRef(false);
+  const startedAt = useRef(0);
   const lastEmit = useRef(0);
 
   useEffect(() => {
@@ -73,6 +105,23 @@ export default function AnatomyDemoPage() {
     return () => ctrl.abort();
   }, []);
 
+  useEffect(() => {
+    const onChange = () => setFullscreen(document.fullscreenElement === rootRef.current);
+    document.addEventListener("fullscreenchange", onChange);
+    return () => document.removeEventListener("fullscreenchange", onChange);
+  }, []);
+
+  useEffect(() => {
+    if (!running) return;
+    startedAt.current = Date.now();
+    const id = window.setInterval(() => {
+      setElapsed(Math.floor((Date.now() - startedAt.current) / 1000));
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [running]);
+
+  useEffect(() => () => { void audioRef.current?.close(); }, []);
+
   const parts = useMemo(() => new Map(atlas?.parts.map((p) => [p.id, p])), [atlas]);
   const results = useMemo(() => {
     if (!atlas || !query.trim()) return [];
@@ -88,6 +137,9 @@ export default function AnatomyDemoPage() {
     setState((s) => ({ ...s, selected: elements, isolate: false }));
     setAction(name ? actionForKeyword(name) : null);
     setLive(null);
+    setSession(emptySession());
+    sessionRef.current = emptySession();
+    prevStable.current = false;
   }, []);
 
   const pickTarget = (keyword: string) => {
@@ -105,10 +157,48 @@ export default function AnatomyDemoPage() {
       const now = typeof performance !== "undefined" ? performance.now() : Date.now();
       if (now - lastEmit.current < 120) return; // 约 8Hz 刷新 UI，避免 React 每帧重渲染
       lastEmit.current = now;
-      setLive(evaluateMuscleAction(action, extractFeatures(frame.norm, frame.t)));
+      const result = evaluateMuscleAction(action, extractFeatures(frame.norm, frame.t));
+      setLive(result);
+      const next = pushSample(sessionRef.current, { score: result.score, hit: result.hit, t: now });
+      sessionRef.current = next;
+      setSession(next);
+      if (next.stableHit && !prevStable.current && soundOn) {
+        beep(audioRef.current, 880, 110);
+      }
+      prevStable.current = next.stableHit;
     },
-    [action]
+    [action, soundOn]
   );
+
+  const start = async () => {
+    if (!action) return;
+    if (!audioRef.current && typeof AudioContext !== "undefined") {
+      audioRef.current = new AudioContext();
+    }
+    if (audioRef.current?.state === "suspended") void audioRef.current.resume();
+    setCameraError(null);
+    setElapsed(0);
+    setSession(emptySession());
+    sessionRef.current = emptySession();
+    prevStable.current = false;
+    setCameraOn(true);
+    setRunning(true);
+    beep(audioRef.current, 660, 70);
+  };
+
+  const stop = () => {
+    setRunning(false);
+    setCameraOn(false);
+    setLive(null);
+    if (soundOn) beep(audioRef.current, 440, 120);
+  };
+
+  const toggleFullscreen = async () => {
+    const el = rootRef.current;
+    if (!el) return;
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await el.requestFullscreen();
+  };
 
   const toggleSystem = (id: SystemId) => {
     setState((s) => ({
@@ -122,14 +212,19 @@ export default function AnatomyDemoPage() {
     .filter((x): x is string => !!x);
 
   return (
-    <main className="anatomy-demo">
+    <main className="anatomy-demo" ref={rootRef}>
       <header className="anatomy-head">
         <div>
           <p className="anatomy-eyebrow">试验性 · 体感动作验证</p>
           <h1>3D 解剖模型 + 肌肉动作识别</h1>
           <p className="anatomy-sub">选肌肉 → 做动作 → 摄像头实时判定 → 红色高亮反馈；不落库、不写国标成绩。</p>
         </div>
-        <span className="anatomy-badge">BodyParts3D 4.0 · CC BY 4.0</span>
+        <div className="anatomy-head-actions">
+          <span className="anatomy-badge">BodyParts3D 4.0 · CC BY 4.0</span>
+          <button type="button" className="anatomy-fullscreen" onClick={toggleFullscreen}>
+            {fullscreen ? "退出全屏" : "大屏模式"}
+          </button>
+        </div>
       </header>
 
       {error && <div className="anatomy-error">{error}</div>}
@@ -151,30 +246,26 @@ export default function AnatomyDemoPage() {
             {progress > 0 && progress < 100 && !error && (
               <div className="anatomy-progress"><i style={{ width: `${progress}%` }} /></div>
             )}
-            {live?.hit && <div className="anatomy-hit">✓ 动作达标</div>}
+            {session.stableHit && <div className="anatomy-hit">✓ 动作达标 · 连续 {session.streak} 帧</div>}
           </section>
 
           <section className="anatomy-camera">
             <div className="anatomy-camera-head">
               <div>
                 <h2>摄像头判定</h2>
-                <p>{action ? action.cue : "先在右侧选一块目标肌肉"}</p>
+                <p>{action ? action.cue : "先在右侧选一块支持判定的肌肉"}</p>
               </div>
               <div className="anatomy-camera-actions">
-                <button
-                  type="button"
-                  onClick={() => { setCameraOn(true); setRunning(true); setCameraError(null); }}
-                  disabled={!action || cameraOn}
-                >
+                <label className="anatomy-toggle">
+                  <input type="checkbox" checked={soundOn} onChange={(e) => setSoundOn(e.target.checked)} />提示音
+                </label>
+                <label className="anatomy-toggle">
+                  <input type="checkbox" checked={mirror} onChange={(e) => setMirror(e.target.checked)} />镜像
+                </label>
+                <button type="button" onClick={start} disabled={!action || cameraOn}>
                   {cameraOn ? "已开启" : "开始跟练"}
                 </button>
-                <button
-                  type="button"
-                  onClick={() => { setRunning(false); setCameraOn(false); setLive(null); }}
-                  disabled={!cameraOn}
-                >
-                  结束
-                </button>
+                <button type="button" onClick={stop} disabled={!cameraOn}>结束</button>
               </div>
             </div>
             <div className="anatomy-camera-body">
@@ -186,12 +277,15 @@ export default function AnatomyDemoPage() {
                   onStats={setStats}
                   onError={setCameraError}
                   highlight={live?.highlight}
-                  mirror
+                  mirror={mirror}
                   hud={false}
                 />
               </div>
               <div className="anatomy-camera-score">
-                <div className="anatomy-score-num">{live ? live.score : "—"}<small>/100</small></div>
+                <div className="anatomy-score-top">
+                  <div className="anatomy-score-num">{session.avg || "—"}<small>/100</small></div>
+                  <div className="anatomy-score-clock">{formatClock(elapsed)}</div>
+                </div>
                 <p className="anatomy-score-msg">{cameraError ?? live?.message ?? "等待摄像头画面…"}</p>
                 {live && (
                   <ul className="anatomy-checks">
@@ -203,11 +297,14 @@ export default function AnatomyDemoPage() {
                     ))}
                   </ul>
                 )}
-                {stats && (
-                  <p className="anatomy-stats">
-                    {stats.delegate} · {stats.fps} fps · {stats.visiblePoints}/33 点
-                  </p>
-                )}
+                <div className="anatomy-session">
+                  <span>最高 {session.best}</span>
+                  <span>达标 {session.hitCount} 次</span>
+                  <span>最长连续 {session.longestStreak} 帧</span>
+                </div>
+                <p className="anatomy-stats">
+                  {stats ? `${stats.delegate} · ${stats.fps} fps · ${stats.visiblePoints}/33 点` : sessionSummary(session)}
+                </p>
               </div>
             </div>
           </section>
@@ -218,11 +315,18 @@ export default function AnatomyDemoPage() {
             <h2>目标肌肉</h2>
             <div className="anatomy-targets">
               {TARGETS.map((t) => (
-                <button key={t.keyword} type="button" onClick={() => pickTarget(t.keyword)}>
-                  {t.label}
+                <button
+                  key={t.keyword}
+                  type="button"
+                  className={t.supported ? "" : "unsupported"}
+                  title={t.supported ? "" : "仅展示，暂无判定规则"}
+                  onClick={() => pickTarget(t.keyword)}
+                >
+                  {t.label}{t.supported ? "" : " *"}
                 </button>
               ))}
             </div>
+            <p className="anatomy-note">* 仅可在 3D 模型上高亮，暂不支持动作判定</p>
             <input
               className="anatomy-search"
               placeholder="搜索解剖结构（英文）"
@@ -244,7 +348,9 @@ export default function AnatomyDemoPage() {
 
           <section>
             <h2>当前动作</h2>
-            <p className="anatomy-selected">{action ? action.label : "尚未选择支持判定的肌肉"}</p>
+            <p className="anatomy-selected">
+              {action ? action.label : "这块肌肉仅展示，暂无判定规则（带 * 的按钮）"}
+            </p>
           </section>
 
           <section>

@@ -9,7 +9,9 @@
 .anatomy-eyebrow { margin: 0 0 4px; font-size: 11px; letter-spacing: .16em; color: rgb(var(--c-brand)); text-transform: uppercase; }
 .anatomy-head h1 { margin: 0; font-size: 24px; font-weight: 700; }
 .anatomy-sub { margin: 6px 0 0; font-size: 12px; color: rgb(var(--c-sub)); }
+.anatomy-head-actions { display: flex; flex: none; align-items: center; gap: 8px; }
 .anatomy-badge { flex: none; padding: 6px 10px; border: 1px solid rgb(var(--c-line)); border-radius: 999px; font-size: 11px; color: rgb(var(--c-sub)); }
+.anatomy-fullscreen { padding: 6px 12px; border: 1px solid rgb(var(--c-brand-line)); border-radius: 8px; background: rgb(var(--c-brand-soft)); color: rgb(var(--c-brand)); font-size: 12px; cursor: pointer; }
 
 .anatomy-error { margin-bottom: 16px; padding: 12px 16px; border: 1px solid rgb(var(--c-fail-line)); border-radius: 10px; background: rgb(var(--c-fail-soft)); color: rgb(var(--c-fail)); font-size: 13px; }
 
@@ -29,15 +31,18 @@
 .anatomy-camera-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid rgb(var(--c-line)); }
 .anatomy-camera-head h2 { margin: 0; font-size: 13px; }
 .anatomy-camera-head p { margin: 4px 0 0; font-size: 11px; color: rgb(var(--c-sub)); }
-.anatomy-camera-actions { display: flex; gap: 8px; }
+.anatomy-camera-actions { display: flex; align-items: center; gap: 10px; }
+.anatomy-toggle { display: flex; align-items: center; gap: 4px; font-size: 11px; color: rgb(var(--c-body)); cursor: pointer; }
 .anatomy-camera-actions button { padding: 7px 12px; border: 1px solid rgb(var(--c-brand-line)); border-radius: 8px; background: rgb(var(--c-brand-soft)); color: rgb(var(--c-brand)); font-size: 12px; cursor: pointer; }
 .anatomy-camera-actions button:disabled { opacity: .45; cursor: not-allowed; }
 .anatomy-camera-body { display: grid; grid-template-columns: minmax(0, 1fr) 240px; }
 .anatomy-camera-view { position: relative; height: 300px; background: #0b1020; overflow: hidden; }
 .anatomy-camera-view > div { width: 100%; height: 100%; }
 .anatomy-camera-score { padding: 14px; border-left: 1px solid rgb(var(--c-line)); }
+.anatomy-score-top { display: flex; align-items: flex-end; justify-content: space-between; }
 .anatomy-score-num { font-family: "Smiley Sans", sans-serif; font-size: 34px; line-height: 1; color: rgb(var(--c-brand)); }
 .anatomy-score-num small { margin-left: 3px; font-size: 12px; color: rgb(var(--c-sub)); }
+.anatomy-score-clock { font-family: "Smiley Sans", sans-serif; font-size: 15px; color: rgb(var(--c-sub)); }
 .anatomy-score-msg { margin: 8px 0 10px; font-size: 11px; line-height: 1.6; color: rgb(var(--c-body)); min-height: 34px; }
 .anatomy-checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 5px; }
 .anatomy-checks li { display: flex; justify-content: space-between; gap: 6px; font-size: 10.5px; }
@@ -45,7 +50,10 @@
 .anatomy-checks li b { color: rgb(var(--c-body)); font-weight: 500; text-align: right; }
 .anatomy-checks li.ok b { color: #16a34a; }
 .anatomy-checks li.bad b, .anatomy-checks li.unknown b { color: #dc2626; }
-.anatomy-stats { margin: 10px 0 0; font-size: 10px; color: rgb(var(--c-sub)); }
+.anatomy-session { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 10px; padding-top: 9px; border-top: 1px solid rgb(var(--c-line)); font-size: 10.5px; color: rgb(var(--c-body)); }
+.anatomy-stats { margin: 8px 0 0; font-size: 10px; color: rgb(var(--c-sub)); }
+.anatomy-targets button.unsupported { opacity: .55; border-style: dashed; }
+.anatomy-note { margin: 7px 0 0; font-size: 10px; color: rgb(var(--c-sub)); }
 
 .anatomy-panel { display: flex; flex-direction: column; gap: 18px; }
 .anatomy-panel section { padding: 14px 16px; border: 1px solid rgb(var(--c-line)); border-radius: 12px; background: rgb(var(--c-card)); }
@@ -63,6 +71,17 @@
 .anatomy-layers label { display: flex; align-items: center; gap: 7px; cursor: pointer; }
 .anatomy-selected { margin: 0; font-size: 12px; line-height: 1.6; color: rgb(var(--c-body)); }
 .anatomy-credit { margin-top: auto; font-size: 10px; line-height: 1.6; color: rgb(var(--c-sub)); }
+
+/* 大屏模式：隐藏侧栏，3D 与摄像头上下铺满 */
+.anatomy-demo:fullscreen { padding: 18px 28px 26px; overflow: auto; }
+.anatomy-demo:fullscreen .anatomy-grid { grid-template-columns: 1fr; }
+.anatomy-demo:fullscreen .anatomy-panel { display: none; }
+.anatomy-demo:fullscreen .anatomy-stage { min-height: 52vh; }
+.anatomy-demo:fullscreen .anatomy-stage .scene { height: 52vh; }
+.anatomy-demo:fullscreen .anatomy-camera-view { height: 34vh; }
+.anatomy-demo:fullscreen .anatomy-camera-body { grid-template-columns: minmax(0, 1fr) 300px; }
+.anatomy-demo:fullscreen .anatomy-head { margin-bottom: 10px; }
+.anatomy-demo:fullscreen .anatomy-sub { display: none; }
 
 @media (max-width: 900px) {
   .anatomy-demo { padding: 16px; }
