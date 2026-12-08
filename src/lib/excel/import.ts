@@ -38,39 +38,84 @@ export async function doImportStudents(classId: string, buf: ArrayBuffer): Promi
   let skipped = 0;
   const errors = [...parsed.errors];
 
+  const nos = [...new Set(parsed.rows.map((r) => r.studentNo))];
+  const [existingStudents, existingUsers] = nos.length
+    ? await Promise.all([
+        prisma.student.findMany({
+          where: { studentNo: { in: nos } },
+          select: { studentNo: true, classId: true },
+        }),
+        prisma.user.findMany({
+          where: { loginName: { in: nos } },
+          select: { loginName: true },
+        }),
+      ])
+    : [[], []];
+
+  const studentClassByNo = new Map(existingStudents.map((s) => [s.studentNo, s.classId]));
+  const userLoginSet = new Set(existingUsers.map((u) => u.loginName));
+  const seenNos = new Set<string>();
+  const toCreate: typeof parsed.rows = [];
+
   for (const row of parsed.rows) {
-    const exists = await prisma.student.findUnique({
-      where: { studentNo: row.studentNo },
-      select: { id: true, classId: true },
-    });
-    if (exists) {
+    if (seenNos.has(row.studentNo)) {
       skipped++;
-      if (exists.classId !== classId) {
+      warnings.push(`学号 ${row.studentNo} 在文件中重复，已跳过`);
+      continue;
+    }
+    seenNos.add(row.studentNo);
+
+    const existingClassId = studentClassByNo.get(row.studentNo);
+    if (existingClassId !== undefined || userLoginSet.has(row.studentNo)) {
+      skipped++;
+      if (existingClassId !== undefined && existingClassId !== classId) {
         warnings.push(`学号 ${row.studentNo} 已在其他班级，未导入`);
+      } else if (existingClassId === undefined) {
+        warnings.push(`账号 ${row.studentNo} 已存在，未导入`);
       }
       continue;
     }
+    toCreate.push(row);
+  }
 
-    const pwd = await hashPassword(initialPasswordFor(row.studentNo));
-    await prisma.student.create({
-      data: {
-        studentNo: row.studentNo,
-        name: row.name,
-        gender: row.gender,
-        grade: row.grade,
-        classId,
-        user: {
-          create: {
-            loginName: row.studentNo,
-            passwordHash: pwd,
-            role: "STUDENT",
-            displayName: row.name,
-            mustChangePassword: false,
+  // 分批并发做 bcrypt（每批 8 个），既避免 100 人串行耗时过长，也不打满事件循环
+  const HASH_CONCURRENCY = 8;
+  for (let i = 0; i < toCreate.length; i += HASH_CONCURRENCY) {
+    const chunk = toCreate.slice(i, i + HASH_CONCURRENCY);
+    const hashes = await Promise.all(
+      chunk.map((row) => hashPassword(initialPasswordFor(row.studentNo)))
+    );
+    for (let j = 0; j < chunk.length; j++) {
+      const row = chunk[j]!;
+      const pwd = hashes[j]!;
+      try {
+        await prisma.student.create({
+          data: {
+            studentNo: row.studentNo,
+            name: row.name,
+            gender: row.gender,
+            grade: row.grade,
+            classId,
+            user: {
+              create: {
+                loginName: row.studentNo,
+                passwordHash: pwd,
+                role: "STUDENT",
+                displayName: row.name,
+                mustChangePassword: true,
+              },
+            },
           },
-        },
-      },
-    });
-    imported++;
+        });
+        imported++;
+      } catch (e) {
+        if ((e as { code?: string })?.code === "P2002") {
+          skipped++;
+          continue;
+        }
+        throw e;
+      }
+    }
   }
 
   return {

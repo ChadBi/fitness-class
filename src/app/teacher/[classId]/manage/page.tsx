@@ -14,6 +14,7 @@ import { renameBatch, deleteBatch, createBatch, addStudent, updateStudent, delet
 const MSG: Record<string, string> = {
   batchName: "批次名称不能为空",
   batchDate: "测试日期无效",
+  batchDup: "同学年下已有同名批次",
   batchNotEmpty: "该批次已有成绩，不能删除",
   studentNo: "学号不能为空",
   studentName: "姓名不能为空",
@@ -21,6 +22,7 @@ const MSG: Record<string, string> = {
   grade: "请选择年级",
   studentDup: "该学号已存在",
   studentHasResults: "该生已有成绩，不能删除",
+  studentHasRecords: "该生已有考试或训练记录，不能删除或转班",
   notfound: "记录不存在",
   toolong: "内容过长，请精简后再试",
   batchRenamed: "批次已改名",
@@ -57,7 +59,7 @@ export default async function ManagePage({
         orderBy: { studentNo: "asc" },
         select: {
           id: true, studentNo: true, name: true, gender: true, grade: true,
-          _count: { select: { results: true } },
+          _count: { select: { results: true, examAttempts: true, aerobicSessions: true } },
         },
       },
     },
@@ -263,40 +265,53 @@ export default async function ManagePage({
                     </td>
                     <td className="td tabular text-right text-sub">{s._count.results}</td>
                     <td className="td">
-                      {s._count.results === 0 ? (
-                        <div className="flex items-center justify-end gap-2">
-                          {otherClasses.length > 0 && (
-                            <form action={transferStudent} className="flex items-center gap-1">
-                              <input type="hidden" name="classId" value={classId} />
-                              <input type="hidden" name="id" value={s.id} />
-                              <select
-                                name="toClassId"
-                                defaultValue=""
-                                className="max-w-[110px] rounded-btn border border-line bg-well px-1.5 py-1 text-[11px] text-body transition-colors hover:border-line-strong focus:border-brand focus:outline-none"
-                              >
-                                <option value="">转班到…</option>
-                                {otherClasses.map((o) => (
-                                  <option key={o.id} value={o.id}>{o.name}</option>
-                                ))}
-                              </select>
-                              <button type="submit" className="rounded-btn px-1.5 py-0.5 text-[11px] font-semibold text-brand transition-colors hover:bg-brand-soft">
-                                转
-                              </button>
-                            </form>
-                          )}
-                          <form action={deleteStudent}>
-                            <input type="hidden" name="classId" value={classId} />
-                            <input type="hidden" name="id" value={s.id} />
-                            <button type="submit" className="text-[11.5px] font-semibold text-sub hover:text-grade-fail">
-                              删除
-                            </button>
-                          </form>
-                        </div>
-                      ) : (
-                        <div className="text-right">
-                          <span className="tag border-line bg-well text-sub">有成绩</span>
-                        </div>
-                      )}
+                      {(() => {
+                        const canTransfer = s._count.results === 0 && s._count.examAttempts === 0;
+                        const canDelete = canTransfer && s._count.aerobicSessions === 0;
+                        if (!canTransfer && !canDelete) {
+                          return (
+                            <div className="text-right">
+                              <span className="tag border-line bg-well text-sub">
+                                {s._count.results > 0 ? "有成绩" : "有记录"}
+                              </span>
+                            </div>
+                          );
+                        }
+                        return (
+                          <div className="flex items-center justify-end gap-2">
+                            {canTransfer && otherClasses.length > 0 && (
+                              <form action={transferStudent} className="flex items-center gap-1">
+                                <input type="hidden" name="classId" value={classId} />
+                                <input type="hidden" name="id" value={s.id} />
+                                <select
+                                  name="toClassId"
+                                  defaultValue=""
+                                  className="max-w-[110px] rounded-btn border border-line bg-well px-1.5 py-1 text-[11px] text-body transition-colors hover:border-line-strong focus:border-brand focus:outline-none"
+                                >
+                                  <option value="">转班到…</option>
+                                  {otherClasses.map((o) => (
+                                    <option key={o.id} value={o.id}>{o.name}</option>
+                                  ))}
+                                </select>
+                                <button type="submit" className="rounded-btn px-1.5 py-0.5 text-[11px] font-semibold text-brand transition-colors hover:bg-brand-soft">
+                                  转
+                                </button>
+                              </form>
+                            )}
+                            {canDelete ? (
+                              <form action={deleteStudent}>
+                                <input type="hidden" name="classId" value={classId} />
+                                <input type="hidden" name="id" value={s.id} />
+                                <button type="submit" className="text-[11.5px] font-semibold text-sub hover:text-grade-fail">
+                                  删除
+                                </button>
+                              </form>
+                            ) : (
+                              <span className="tag border-line bg-well text-sub">有记录</span>
+                            )}
+                          </div>
+                        );
+                      })()}
                     </td>
                   </tr>
                 ))}

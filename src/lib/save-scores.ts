@@ -29,45 +29,66 @@ export interface SaveResult {
   results: Array<{ studentId: string; totalScore: number | null; grade: string }>;
 }
 
+/** 批量重算多个学生的 BatchResult（2 次查询 + 1 次事务） */
+export async function recomputeMany(batchId: string, studentIds: string[]) {
+  if (studentIds.length === 0) return [];
+  const uniqueIds = [...new Set(studentIds)];
+
+  const [students, allRecords] = await Promise.all([
+    prisma.student.findMany({
+      where: { id: { in: uniqueIds } },
+      select: { id: true, gender: true, grade: true },
+    }),
+    prisma.scoreRecord.findMany({
+      where: { batchId, studentId: { in: uniqueIds } },
+      select: { studentId: true, itemCode: true, rawValue: true, isExempt: true },
+    }),
+  ]);
+
+  const byStudent = new Map<string, Array<{ itemCode: string; rawValue: string; isExempt: boolean }>>();
+  for (const rec of allRecords) {
+    const arr = byStudent.get(rec.studentId);
+    if (arr) arr.push(rec);
+    else byStudent.set(rec.studentId, [rec]);
+  }
+
+  const now = new Date();
+  const results: Array<{ studentId: string; totalScore: number | null; grade: string }> = [];
+  const ops = students.map((student) => {
+    const r = computeFor(student.gender, student.grade, byStudent.get(student.id) ?? []);
+    results.push({ studentId: student.id, totalScore: r.totalScore, grade: r.grade });
+    return prisma.batchResult.upsert({
+      where: { batchId_studentId: { batchId, studentId: student.id } },
+      create: {
+        batchId,
+        studentId: student.id,
+        standardScore: r.standardScore,
+        bonusScore: r.bonusScore,
+        totalScore: r.totalScore,
+        grade: r.grade,
+        itemScores: r.breakdown as never,
+        source: "COMPUTED",
+      },
+      update: {
+        standardScore: r.standardScore,
+        bonusScore: r.bonusScore,
+        totalScore: r.totalScore,
+        grade: r.grade,
+        itemScores: r.breakdown as never,
+        source: "COMPUTED",
+        computedAt: now,
+      },
+    });
+  });
+
+  if (ops.length > 0) await prisma.$transaction(ops);
+  return results;
+}
+
 /** 重算单个学生的 BatchResult */
 export async function recomputeOne(batchId: string, studentId: string) {
-  const student = await prisma.student.findUnique({
-    where: { id: studentId },
-    select: { gender: true, grade: true },
-  });
-  if (!student) return null;
-
-  const records = await prisma.scoreRecord.findMany({
-    where: { batchId, studentId },
-    select: { itemCode: true, rawValue: true, isExempt: true },
-  });
-
-  const r = computeFor(student.gender, student.grade, records);
-
-  await prisma.batchResult.upsert({
-    where: { batchId_studentId: { batchId, studentId } },
-    create: {
-      batchId,
-      studentId,
-      standardScore: r.standardScore,
-      bonusScore: r.bonusScore,
-      totalScore: r.totalScore,
-      grade: r.grade,
-      itemScores: r.breakdown as never,
-      source: "COMPUTED",
-    },
-    update: {
-      standardScore: r.standardScore,
-      bonusScore: r.bonusScore,
-      totalScore: r.totalScore,
-      grade: r.grade,
-      itemScores: r.breakdown as never,
-      source: "COMPUTED",
-      computedAt: new Date(),
-    },
-  });
-
-  return { studentId, totalScore: r.totalScore, grade: r.grade };
+  const res = await recomputeMany(batchId, [studentId]);
+  return res[0] ?? null;
 }
 
 /**
@@ -157,11 +178,7 @@ export async function persistScores(input: SaveInput): Promise<SaveResult> {
     });
   }
 
-  const results = [];
-  for (const sid of affected) {
-    const r = await recomputeOne(batchId, sid);
-    if (r) results.push(r);
-  }
+  const results = await recomputeMany(batchId, [...affected]);
 
   return { ok: true, savedCells: updates.length, results };
 }

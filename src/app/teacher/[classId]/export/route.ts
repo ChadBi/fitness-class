@@ -74,12 +74,12 @@ export async function GET(
     views: [{ state: "frozen", ySplit: 3 }],
   });
 
-  ws.mergeCells("A1:N1");
+  ws.mergeCells("A1:O1");
   ws.getCell("A1").value = `${cls.name} · ${batch.name} 成绩单`;
   ws.getCell("A1").font = { size: 14, bold: true };
   ws.getCell("A1").alignment = { horizontal: "center" };
 
-  ws.mergeCells("A2:N2");
+  ws.mergeCells("A2:O2");
   ws.getCell("A2").value = `学年 ${cls.schoolYear} · 测试日期 ${batch.testDate
     .toISOString()
     .slice(0, 10)} · 导出时间 ${new Date().toLocaleString("zh-CN")} · 依据《国家学生体质健康标准（2014 年修订）》`;
