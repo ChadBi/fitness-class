@@ -15,8 +15,8 @@ export const config = {
   // 静态资源和字体不走中间件，省开销。
   // pose 是 MediaPipe 的 wasm/模型（约 40MB），每个请求都过中间件毫无意义。
   // 示范视频接口也排除：中间件会把请求体截在 10MB，分片上传与 Range 读取都不需要它。
-  // 考试资料分片同样要绕开 10MB 截断；鉴权在 Route Handler 内完成，不依赖中间件。
+  // 考试资料与共享知识库分片同样要绕开 10MB 截断；鉴权在 Route Handler 内完成，不依赖中间件。
   matcher: [
-    "/((?!_next/static|_next/image|fonts|favicon.ico|pose|api/aerobics/routines/[^/]+/video|api/exam/materials/[^/]+).*)",
+    "/((?!_next/static|_next/image|fonts|favicon.ico|pose|api/aerobics/routines/[^/]+/video|api/exam/materials/[^/]+|api/kb/documents/[^/]+).*)",
   ],
 };

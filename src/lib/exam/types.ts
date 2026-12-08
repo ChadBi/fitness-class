@@ -36,42 +36,35 @@ export const EXAM_MODES = ["EXAM", "PRACTICE"] as const;
 export const EXAM_STATUSES = ["DRAFT", "PUBLISHED", "CLOSED"] as const;
 export const ATTEMPT_STATUSES = ["IN_PROGRESS", "SUBMITTED"] as const;
 
-/* ─────────────────────────── 资料格式 ─────────────────────────── */
+/* ─────────────────────────── 资料格式（复用共享知识库） ─────────────────────────── */
 
-export const MATERIAL_EXTS = ["pdf", "docx", "txt", "md", "xlsx"] as const;
-export type MaterialExt = (typeof MATERIAL_EXTS)[number];
+import {
+  KB_ACCEPT,
+  KB_EXTS,
+  KB_MIME_BY_EXT,
+  MAX_KB_BYTES,
+  isKbId,
+  kbExtOf,
+  type KbExt,
+} from "@/lib/kb/types";
 
-export const MATERIAL_ACCEPT = ".pdf,.docx,.txt,.md,.xlsx";
+export const MATERIAL_EXTS = KB_EXTS;
+export type MaterialExt = KbExt;
 
-export const MIME_BY_EXT: Record<MaterialExt, string> = {
-  pdf: "application/pdf",
-  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-  txt: "text/plain",
-  md: "text/markdown",
-  xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-};
+export const MATERIAL_ACCEPT = KB_ACCEPT;
+export const MIME_BY_EXT = KB_MIME_BY_EXT;
 
 /** 单个资料上限。nginx 12M / Cloudflare 100M，所以上传必须分片 */
-export const MAX_MATERIAL_BYTES = 50 * 1024 * 1024;
-// v2 起解析结果全文入库、原始文件随即删除，不再有字符上限
+export const MAX_MATERIAL_BYTES = MAX_KB_BYTES;
+// v2 起解析结果全文入库、原始文件保留供预览下载，不再有字符上限
 /** 分批出题（借鉴 exameow chunking.ts） */
 export const MAX_CHARS_PER_CHUNK = 12_000;
 export const MAX_Q_PER_CHUNK = 10;
 /** 单次生成题量上限，配合 chatJSON 的 90s 超时与 4000 max_tokens */
 export const MAX_QUESTIONS_PER_GENERATION = 20;
 
-/** 文件名 → 白名单扩展名，防目录穿越与任意文件落盘 */
-export function materialExtOf(fileName: string): MaterialExt | null {
-  const m = /\.([a-z0-9]+)$/i.exec(fileName.trim());
-  if (!m) return null;
-  const ext = m[1]!.toLowerCase();
-  return (MATERIAL_EXTS as readonly string[]).includes(ext) ? (ext as MaterialExt) : null;
-}
-
-/** 分片文件名用的 id：32 位小写 hex，符合 media.ts 的 ID_RE */
-export function isMaterialId(id: string): boolean {
-  return /^[a-z0-9]{20,40}$/i.test(id);
-}
+export const materialExtOf = kbExtOf;
+export const isMaterialId = isKbId;
 
 /* ─────────────────────── AI 输出契约 ─────────────────────── */
 

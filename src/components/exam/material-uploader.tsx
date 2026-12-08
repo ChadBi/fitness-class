@@ -133,7 +133,7 @@ export function MaterialUploader({ onDone }: { onDone?: () => void }) {
         }`}
       >
         <p className="text-[12px] leading-relaxed text-sub">
-          拖拽多个文件到这里，或一次选择多份 · PDF / DOCX / TXT / MD / XLSX · 单文件 ≤ 50MB
+          拖拽多个文件到这里，或一次选择多份 · PDF / DOCX / TXT / MD / XLSX / CSV · 单文件 ≤ 50MB
         </p>
         <div className="mt-3 flex flex-wrap items-center justify-center gap-2.5">
           <input

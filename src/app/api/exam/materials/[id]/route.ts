@@ -14,6 +14,7 @@ import { logAudit } from "@/lib/audit";
 import { requireExamTeacher } from "@/lib/exam/access";
 import { parseMaterial, validateMaterialHead, type ParsedMaterial } from "@/lib/exam/parse";
 import { isMaterialId, materialExtOf } from "@/lib/exam/types";
+import { indexKbDocument } from "@/lib/kb";
 import { prisma } from "@/lib/db";
 import {
   MAX_CHUNK_BYTES,
@@ -44,8 +45,8 @@ function notFound() {
 async function loadOwned(id: string) {
   const session = await requireExamTeacher();
   if (!isMaterialId(id)) return null;
-  const material = await prisma.examMaterial.findFirst({
-    where: { id, teacherId: session.uid },
+  const material = await prisma.kbDocument.findFirst({
+    where: { id, ownerId: session.uid, scope: "TEACHER_PRIVATE" },
     select: {
       id: true,
       fileName: true,
@@ -57,7 +58,7 @@ async function loadOwned(id: string) {
   return material ? { session, material } : null;
 }
 
-/** 解析并落库；成功即删原件，失败保留原件供重试 */
+/** 解析并落库；成功即删原件并同步切块向量化，失败保留原件供重试 */
 async function finalize(
   material: { id: string; fileName: string; relPath: string | null },
   originalAbs: string,
@@ -74,19 +75,18 @@ async function finalize(
   }
 
   if (parsed) {
-    // 文本已全文入库，原件不再有用途；解析失败时保留，教师可重试
-    await removeFile(originalAbs);
+    // 仅清理分片暂存文件，保留源文件供共享知识库在线预览与下载
     await removeFile(examPartPath(material.id));
   }
 
-  const updated = await prisma.examMaterial.update({
+  const updated = await prisma.kbDocument.update({
     where: { id: material.id },
     data: {
       status: parsed ? "PARSED" : "FAILED",
       textContent: parsed?.text ?? null,
       charCount: parsed?.charCount ?? 0,
       parseError,
-      relPath: parsed ? null : material.relPath,
+      relPath: material.relPath,
     },
     select: {
       id: true,
@@ -96,6 +96,10 @@ async function finalize(
       parseError: true,
     },
   });
+
+  if (parsed) {
+    await indexKbDocument(material.id);
+  }
 
   await logAudit({
     actorId: actor.uid,
@@ -220,7 +224,7 @@ export async function POST(req: Request, ctx: Ctx) {
         }
         if (!validateMaterialHead(await readHead(part), ext)) {
           await removeFile(part);
-          await prisma.examMaterial.update({
+          await prisma.kbDocument.update({
             where: { id },
             data: { status: "FAILED", parseError: "文件头与扩展名不符", relPath: null },
           });
@@ -264,7 +268,7 @@ export async function DELETE(_req: Request, ctx: Ctx) {
     // PARSED 资料的原件已删，relPath 为 null；FAILED 资料可能还有原件
     if (material.relPath) await removeFile(resolveMediaPath(material.relPath));
     await removeFile(examPartPath(id));
-    await prisma.examMaterial.delete({ where: { id } });
+    await prisma.kbDocument.delete({ where: { id } });
 
     await logAudit({
       actorId: session.uid,

@@ -36,7 +36,7 @@ export async function POST(req: Request) {
     const { fileName, size } = parsed.data;
 
     const ext = materialExtOf(fileName);
-    if (!ext) return jsonBadRequest("只支持 PDF / DOCX / TXT / MD / XLSX");
+    if (!ext) return jsonBadRequest("只支持 PDF / DOCX / TXT / MD / XLSX / CSV");
 
     const session = await requireExamTeacher();
     const id = crypto.randomBytes(16).toString("hex");
@@ -45,10 +45,11 @@ export async function POST(req: Request) {
     // 32 位随机 id 撞库概率极低，仍清一下同名残留分片
     await removeFile(examPartPath(id));
 
-    const material = await prisma.examMaterial.create({
+    const material = await prisma.kbDocument.create({
       data: {
         id,
-        teacherId: session.uid,
+        scope: "TEACHER_PRIVATE",
+        ownerId: session.uid,
         fileName,
         mime: MIME_BY_EXT[ext],
         sizeBytes: size,
@@ -75,8 +76,8 @@ export async function GET() {
   try {
     const session = await requireExamTeacher();
     // 不返回 textContent：可能十几万字，列表页用不到
-    const items = await prisma.examMaterial.findMany({
-      where: { teacherId: session.uid },
+    const items = await prisma.kbDocument.findMany({
+      where: { ownerId: session.uid, scope: "TEACHER_PRIVATE" },
       orderBy: { createdAt: "desc" },
       take: 50,
       select: {

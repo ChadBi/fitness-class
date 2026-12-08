@@ -5,12 +5,14 @@
  * 收起态只展示已关联的胶囊；点「管理」打开居中弹窗做搜索 + 多选，
  * 资料再多也只是弹窗内部滚动，不会把页面撑长。
  */
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 export interface PickerMaterial {
   id: string;
   fileName: string;
   charCount: number;
+  scope?: "PUBLIC" | "TEACHER_PRIVATE";
 }
 
 function FileIcon() {
@@ -123,14 +125,20 @@ export function MaterialPicker({
 
       <div className="px-5 pb-4">
         {linked.length === 0 ? (
-          <button
-            type="button"
-            className="flex w-full items-center justify-center gap-2 rounded-btn border border-dashed border-line px-4 py-3.5 text-[12px] text-sub transition-colors hover:border-brand/40 hover:text-brand"
-            onClick={() => setOpen(true)}
-          >
-            <span className="text-[14px] leading-none">＋</span>
-            从我的资料中选择要关联的资料
-          </button>
+          <div className="flex flex-wrap items-center justify-center gap-3 rounded-btn border border-dashed border-line px-4 py-3.5 text-[12px] text-sub">
+            <button
+              type="button"
+              className="inline-flex items-center gap-1.5 font-medium text-ink transition-colors hover:text-brand"
+              onClick={() => setOpen(true)}
+            >
+              <span className="text-[14px] leading-none">＋</span>
+              从知识库中选择要关联的文档
+            </button>
+            <span className="text-line">·</span>
+            <Link href="/teacher/kb" className="text-brand hover:underline">
+              前往知识库上传文档 →
+            </Link>
+          </div>
         ) : (
           <div className="flex flex-wrap items-center gap-2">
             {linked.map((m) => (
@@ -142,6 +150,11 @@ export function MaterialPicker({
                   <FileIcon />
                 </span>
                 <span className="max-w-[220px] truncate" title={m.fileName}>{m.fileName}</span>
+                {m.scope && (
+                  <span className="shrink-0 rounded bg-well px-1 py-0.5 text-[9.5px] text-sub">
+                    {m.scope === "PUBLIC" ? "公共" : "私有"}
+                  </span>
+                )}
                 <span className="shrink-0 text-[10.5px] tabular-nums text-sub">
                   {m.charCount.toLocaleString()} 字
                 </span>
@@ -221,9 +234,14 @@ export function MaterialPicker({
 
             <div className="min-h-[140px] flex-1 divide-y divide-line overflow-y-auto">
               {visible.length === 0 ? (
-                <p className="px-4 py-10 text-center text-[11.5px] text-sub">
-                  {materials.length === 0 ? "还没有已解析的资料，请回工作台上传。" : "没有匹配的资料"}
-                </p>
+                <div className="px-4 py-10 text-center text-[11.5px] text-sub">
+                  <p>{materials.length === 0 ? "知识库中还没有已解析的文档。" : "没有匹配的资料"}</p>
+                  {materials.length === 0 && (
+                    <Link href="/teacher/kb" className="mt-2 inline-block font-semibold text-brand hover:underline">
+                      前往知识库上传文档 →
+                    </Link>
+                  )}
+                </div>
               ) : (
                 visible.map((m) => {
                   const checked = draft.includes(m.id);
@@ -244,6 +262,11 @@ export function MaterialPicker({
                       <span className="min-w-0 flex-1 truncate text-ink" title={m.fileName}>
                         {m.fileName}
                       </span>
+                      {m.scope && (
+                        <span className="shrink-0 rounded bg-well px-1.5 py-0.5 text-[10px] text-sub">
+                          {m.scope === "PUBLIC" ? "公共" : "私有"}
+                        </span>
+                      )}
                       <span className="shrink-0 text-[10.5px] tabular-nums text-sub">
                         {m.charCount.toLocaleString()} 字
                       </span>
@@ -259,7 +282,12 @@ export function MaterialPicker({
             </div>
 
             <div className="flex items-center justify-between gap-3 border-t border-line bg-well/30 px-4 py-3">
-              <span className="text-[11px] text-sub">已选 {draft.length} 份</span>
+              <div className="flex items-center gap-3 text-[11px] text-sub">
+                <span>已选 {draft.length} 份</span>
+                <Link href="/teacher/kb" className="text-brand hover:underline">
+                  管理知识库
+                </Link>
+              </div>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
