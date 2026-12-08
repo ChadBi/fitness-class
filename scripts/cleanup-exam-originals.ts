@@ -8,7 +8,7 @@ import { prisma } from "../src/lib/db";
 import { examMaterialsDir, removeFile, resolveMediaPath } from "../src/lib/media";
 
 async function main() {
-  const rows = await prisma.examMaterial.findMany({
+  const rows = await prisma.kbDocument.findMany({
     where: { status: "PARSED", relPath: { not: null } },
     select: { id: true, fileName: true, relPath: true, textContent: true },
   });
@@ -22,11 +22,11 @@ async function main() {
       continue;
     }
     if (m.relPath) await removeFile(resolveMediaPath(m.relPath));
-    await prisma.examMaterial.update({ where: { id: m.id }, data: { relPath: null } });
+    await prisma.kbDocument.update({ where: { id: m.id }, data: { relPath: null } });
     deleted++;
   }
 
-  const uploading = await prisma.examMaterial.findMany({
+  const uploading = await prisma.kbDocument.findMany({
     where: { status: "UPLOADING" },
     select: { id: true },
   });

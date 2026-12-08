@@ -61,8 +61,9 @@ export async function submitAttempt(attemptId: string): Promise<SubmitResult> {
     const now = new Date();
     const elapsedSec = Math.max(0, Math.round((now.getTime() - attempt.startedAt.getTime()) / 1000));
 
-    await tx.examAttempt.update({
-      where: { id: attemptId },
+    // 原子抢占：避免并发交卷与自动收卷重复计分
+    const claimed = await tx.examAttempt.updateMany({
+      where: { id: attemptId, status: "IN_PROGRESS" },
       data: {
         status: "SUBMITTED",
         submittedAt: now,
@@ -73,24 +74,19 @@ export async function submitAttempt(attemptId: string): Promise<SubmitResult> {
         wrongCount: graded.wrongCount,
       },
     });
+    if (claimed.count === 0) return { ok: true, already: true };
 
-    // 回填逐题判分结果，教师统计直接读，不用重算
-    for (const d of graded.details) {
-      await tx.examAnswer.upsert({
-        where: {
-          attemptId_examQuestionId: {
-            attemptId,
-            examQuestionId: d.examQuestionId,
-          },
-        },
-        create: {
+    // 批量重写逐题判分结果，教师统计直接读，不用重算
+    await tx.examAnswer.deleteMany({ where: { attemptId } });
+    if (graded.details.length > 0) {
+      await tx.examAnswer.createMany({
+        data: graded.details.map((d) => ({
           attemptId,
           examQuestionId: d.examQuestionId,
           answerText: answerMap.get(d.examQuestionId) ?? null,
           isCorrect: d.isCorrect,
           score: d.score,
-        },
-        update: { isCorrect: d.isCorrect, score: d.score },
+        })),
       });
     }
 
@@ -112,9 +108,11 @@ export async function autoSubmitPending(examId: string): Promise<number> {
     select: { id: true },
   });
   let done = 0;
-  for (const a of pending) {
-    const r = await submitAttempt(a.id);
-    if (r.ok) done += 1;
+  const CONCURRENCY = 5;
+  for (let i = 0; i < pending.length; i += CONCURRENCY) {
+    const chunk = pending.slice(i, i + CONCURRENCY);
+    const results = await Promise.all(chunk.map((a) => submitAttempt(a.id)));
+    done += results.filter((r) => r.ok).length;
   }
   return done;
 }

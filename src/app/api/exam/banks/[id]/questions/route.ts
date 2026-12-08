@@ -43,8 +43,11 @@ export async function POST(req: Request, ctx: Ctx) {
 
     const materialId = parsed.data.materialId ?? null;
     if (materialId) {
-      const own = await prisma.examMaterial.findFirst({
-        where: { id: materialId, teacherId: session.uid },
+      const own = await prisma.kbDocument.findFirst({
+        where: {
+          id: materialId,
+          OR: [{ ownerId: session.uid, scope: "TEACHER_PRIVATE" }, { scope: "PUBLIC" }],
+        },
         select: { id: true },
       });
       if (!own) return jsonBadRequest("来源资料不存在");

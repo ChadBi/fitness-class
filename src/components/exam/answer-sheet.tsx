@@ -26,6 +26,14 @@ export function AnswerSheet({ examId }: { examId: string }) {
   const [saveState, setSaveState] = useState<SaveState>("idle");
   const [submitting, setSubmitting] = useState(false);
   const timers = useRef<Record<string, ReturnType<typeof setTimeout>>>({});
+  const dirtyRef = useRef<Set<string>>(new Set());
+  const answersRef = useRef<Record<string, string>>({});
+
+  useEffect(() => {
+    return () => {
+      Object.values(timers.current).forEach((t) => clearTimeout(t));
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -44,7 +52,10 @@ export function AnswerSheet({ examId }: { examId: string }) {
           return;
         }
         setData(j);
-        setAnswers(j.answers ?? {});
+        const init = j.answers ?? {};
+        answersRef.current = init;
+        dirtyRef.current.clear();
+        setAnswers(init);
       } catch (e) {
         if (!cancelled) setError(e instanceof Error ? e.message : "加载失败");
       } finally {
@@ -67,10 +78,15 @@ export function AnswerSheet({ examId }: { examId: string }) {
       const j = await res.json().catch(() => null);
       throw new Error(j?.error ?? "答案保存失败");
     }
+    if (answersRef.current[questionId] === value) {
+      dirtyRef.current.delete(questionId);
+    }
   }
 
   function change(questionId: string, value: string) {
-    setAnswers((prev) => ({ ...prev, [questionId]: value }));
+    answersRef.current = { ...answersRef.current, [questionId]: value };
+    dirtyRef.current.add(questionId);
+    setAnswers(answersRef.current);
     setSaveState("saving");
     clearTimeout(timers.current[questionId]);
     timers.current[questionId] = setTimeout(() => {
@@ -98,8 +114,28 @@ export function AnswerSheet({ examId }: { examId: string }) {
     setError("");
     try {
       Object.values(timers.current).forEach((t) => clearTimeout(t));
-      // 全量 flush，避免 debounce 里还有没落库的答案
-      await Promise.all(Object.entries(answers).map(([qid, val]) => saveOne(qid, val)));
+      // 仅 flush 尚未确认落库的脏答案，一次批量请求避免并发风暴
+      const pending = [...dirtyRef.current];
+      if (pending.length > 0) {
+        const items = pending.map((qid) => ({
+          questionId: qid,
+          answer: answersRef.current[qid] ?? "",
+        }));
+        const flushRes = await fetch(`/api/exam/attempts/${data.attemptId}/answers`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ items }),
+        });
+        if (!flushRes.ok) {
+          const j = await flushRes.json().catch(() => null);
+          throw new Error(j?.error ?? "答案保存失败");
+        }
+        for (const item of items) {
+          if (answersRef.current[item.questionId] === item.answer) {
+            dirtyRef.current.delete(item.questionId);
+          }
+        }
+      }
       const res = await fetch(`/api/exam/attempts/${data.attemptId}/submit`, { method: "POST" });
       const j = await res.json();
       if (!res.ok || !j.ok) throw new Error(j.error ?? "交卷失败");

@@ -11,8 +11,8 @@ const cleaned = new Set<string>();
 export async function cleanupLegacyOriginals(teacherId: string): Promise<number> {
   if (cleaned.has(teacherId)) return 0;
 
-  const rows = await prisma.examMaterial.findMany({
-    where: { teacherId, status: "PARSED", relPath: { not: null } },
+  const rows = await prisma.kbDocument.findMany({
+    where: { ownerId: teacherId, status: "PARSED", relPath: { not: null } },
     select: { id: true, relPath: true, textContent: true },
   });
 
@@ -21,7 +21,7 @@ export async function cleanupLegacyOriginals(teacherId: string): Promise<number>
     // 没有全文文本的历史数据不能删原件，否则内容永久丢失
     if (!m.textContent || !m.relPath) continue;
     await removeFile(resolveMediaPath(m.relPath));
-    await prisma.examMaterial.update({ where: { id: m.id }, data: { relPath: null } });
+    await prisma.kbDocument.update({ where: { id: m.id }, data: { relPath: null } });
     removed++;
   }
 

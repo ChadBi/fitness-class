@@ -7,7 +7,7 @@
  *  - 报告懒生成：交卷事务里不碰模型，第一次打开报告页时才生成，绝不阻塞交卷
  *  - 任何模型错误都降级成静态文案并照样落库，学生永远看得到报告
  */
-import { AI_MODEL, chatJSON } from "@/lib/ai/client";
+import { chatJSONWithModel } from "@/lib/ai/client";
 import { prisma } from "@/lib/db";
 import { gradeAttempt, type GradeRow, type GradedDetail } from "./grade";
 import { questionSnapshotSchema } from "./types";
@@ -82,68 +82,100 @@ function fallbackText(meta: { score: number; totalPoints: number; correctCount: 
   return { summary, suggestions };
 }
 
+export interface PreloadedReportInput {
+  meta: { score: number; totalPoints: number; correctCount: number; totalCount: number };
+  weakPoints: WeakPoint[];
+  details: GradedDetail[];
+}
+
 /**
  * 取（或首次生成）某次答卷的报告。并发调用靠 upsert 兜底。
  * 返回 null 表示答卷不存在或尚未交卷。
+ * 瞬时 AI 故障时返回降级文案但不持久化，下次打开可自动重试 AI。
  */
-export async function ensureExamReport(attemptId: string) {
-  const attempt = await prisma.examAttempt.findUnique({
-    where: { id: attemptId },
-    select: {
-      id: true,
-      examId: true,
-      status: true,
-      score: true,
-      totalPoints: true,
-      correctCount: true,
-      exam: { select: { title: true } },
-      answers: {
-        select: { examQuestionId: true, answerText: true },
+export async function ensureExamReport(attemptId: string, preloaded?: PreloadedReportInput) {
+  let meta: PreloadedReportInput["meta"];
+  let weakPoints: WeakPoint[];
+  let details: GradedDetail[];
+
+  if (preloaded) {
+    const existing = await prisma.examReport.findUnique({ where: { attemptId } });
+    if (existing) return existing;
+    ({ meta, weakPoints, details } = preloaded);
+  } else {
+    const attempt = await prisma.examAttempt.findUnique({
+      where: { id: attemptId },
+      select: {
+        id: true,
+        examId: true,
+        status: true,
+        score: true,
+        totalPoints: true,
+        correctCount: true,
+        exam: { select: { title: true } },
+        answers: {
+          select: { examQuestionId: true, answerText: true },
+        },
       },
-    },
-  });
-  if (!attempt || attempt.status !== "SUBMITTED") return null;
+    });
+    if (!attempt || attempt.status !== "SUBMITTED") return null;
 
-  const existing = await prisma.examReport.findUnique({ where: { attemptId } });
-  if (existing) return existing;
+    const existing = await prisma.examReport.findUnique({ where: { attemptId } });
+    if (existing) return existing;
 
-  const rows: GradeRow[] = await prisma.examQuestion.findMany({
-    where: { examId: attempt.examId },
-    orderBy: { orderNo: "asc" },
-    select: { id: true, orderNo: true, points: true, snapshot: true },
-  }).then((list) => list.map((r) => ({
-    examQuestionId: r.id,
-    orderNo: r.orderNo,
-    points: r.points,
-    snapshot: r.snapshot,
-  })));
+    const rows: GradeRow[] = await prisma.examQuestion.findMany({
+      where: { examId: attempt.examId },
+      orderBy: { orderNo: "asc" },
+      select: { id: true, orderNo: true, points: true, snapshot: true },
+    }).then((list) => list.map((r) => ({
+      examQuestionId: r.id,
+      orderNo: r.orderNo,
+      points: r.points,
+      snapshot: r.snapshot,
+    })));
 
-  const answerMap = new Map<string, string | null>();
-  for (const a of attempt.answers) answerMap.set(a.examQuestionId, a.answerText);
-  const graded = gradeAttempt(rows, answerMap);
-  const weakPoints = computeWeakPoints(graded.details);
-  const meta = {
-    score: attempt.score ?? graded.score,
-    totalPoints: attempt.totalPoints ?? graded.totalPoints,
-    correctCount: attempt.correctCount ?? graded.correctCount,
-    totalCount: graded.details.length,
-  };
+    const answerMap = new Map<string, string | null>();
+    for (const a of attempt.answers) answerMap.set(a.examQuestionId, a.answerText);
+    const graded = gradeAttempt(rows, answerMap);
+    details = graded.details;
+    weakPoints = computeWeakPoints(details);
+    meta = {
+      score: attempt.score ?? graded.score,
+      totalPoints: attempt.totalPoints ?? graded.totalPoints,
+      correctCount: attempt.correctCount ?? graded.correctCount,
+      totalCount: details.length,
+    };
+  }
 
   let text = fallbackText(meta, weakPoints);
   let model: string | null = null;
   try {
-    const ai = await chatJSON<AiReportText>({
+    const aiRes = await chatJSONWithModel<AiReportText>({
       system: SYSTEM_PROMPT,
-      user: buildUserPrompt(meta, weakPoints, graded.details),
+      user: buildUserPrompt(meta, weakPoints, details),
       maxTokens: 1200,
     });
+    const ai = aiRes.data;
     if (ai && typeof ai.summary === "string" && typeof ai.suggestions === "string") {
       text = { summary: ai.summary.slice(0, 500), suggestions: ai.suggestions.slice(0, 1000) };
-      model = AI_MODEL;
+      model = aiRes.model;
     }
   } catch (e) {
     // 模型不可用就保留静态文案，绝不让报告页 500
     console.warn("[exam report] AI 生成失败，使用降级文案：", e instanceof Error ? e.message : e);
+  }
+
+  if (!model) {
+    return {
+      id: "",
+      attemptId,
+      summary: text.summary,
+      suggestions: text.suggestions,
+      weakPoints: weakPoints as never,
+      model: null,
+      revision: REPORT_REVISION,
+      createdAt: new Date(),
+    };
   }
 
   return prisma.examReport.upsert({

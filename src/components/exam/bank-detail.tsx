@@ -23,6 +23,7 @@ export interface BankMaterialOption {
   id: string;
   fileName: string;
   charCount: number;
+  scope?: "PUBLIC" | "TEACHER_PRIVATE";
   linked: boolean;
 }
 
@@ -185,19 +186,29 @@ export function BankDetail({
         ? questions.filter((q) => !q.materialId)
         : questions.filter((q) => q.materialId === filter);
   const running = !!job && job.status !== "DONE" && job.status !== "FAILED";
+  const publishedCount = questions.filter((q) => q.status === "PUBLISHED").length;
   const allocation = linkedCount > 0
     ? `${Math.floor(total / linkedCount)}${total % linkedCount ? `～${Math.ceil(total / linkedCount)}` : ""} 道/份`
     : "—";
 
   return (
     <div className="w-full space-y-5">
-      <Link href="/teacher/exam" className="text-[11.5px] font-semibold text-brand">
-        ← 返回工作台
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Link href="/teacher/exam" className="text-[11.5px] font-semibold text-brand">
+          ← 返回工作台
+        </Link>
+        {publishedCount > 0 ? (
+          <Link href={`/teacher/exam?createExamBankId=${bankId}`} className="btn btn-primary">
+            用本题库组卷发布 →
+          </Link>
+        ) : (
+          <span className="text-[11px] text-sub">审核通过至少 1 道题后可直接组卷发布</span>
+        )}
+      </div>
 
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <h1 className="display text-[17px] text-ink">{bankTitle}</h1>
-        <p className="text-[11.5px] text-sub">草稿 {questions.filter((q) => q.status === "DRAFT").length} · 已审核 {questions.filter((q) => q.status === "PUBLISHED").length} · 停用 {questions.filter((q) => q.status === "RETIRED").length}</p>
+        <p className="text-[11.5px] text-sub">草稿 {questions.filter((q) => q.status === "DRAFT").length} · 已审核 {publishedCount} · 停用 {questions.filter((q) => q.status === "RETIRED").length}</p>
       </div>
 
       {notice && <p className="text-[11.5px] leading-relaxed text-grade-excellent">{notice}</p>}

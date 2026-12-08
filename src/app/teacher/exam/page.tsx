@@ -1,16 +1,14 @@
-/** 教师端考试工作台（v2）：统计条 → 最近考试 → 左资料 / 右题库。 */
+/** 教师端考试工作台（v2）：统计条 → 题库管理与出题 → 最近考试（资料统一由共享知识库管理）。 */
 import { AppShell } from "@/components/app-shell";
 import {
   ExamWorkbench,
   type WorkbenchBank,
   type WorkbenchExam,
 } from "@/components/exam/workbench";
-import type { MaterialItem } from "@/components/exam/material-list";
 import { requireTeacherPage } from "@/lib/auth/guards";
-import { autoCloseExpiredExams } from "@/lib/exam/auto-close";
-import { cleanupLegacyOriginals } from "@/lib/exam/legacy-cleanup";
-import { examWindow, WINDOW_LABEL } from "@/lib/exam/window";
 import { prisma } from "@/lib/db";
+import { autoCloseExpiredExams } from "@/lib/exam/auto-close";
+import { examWindow, WINDOW_LABEL } from "@/lib/exam/window";
 import { teacherNav } from "@/lib/nav";
 
 export const dynamic = "force-dynamic";
@@ -25,28 +23,21 @@ const TIME_FMT = new Intl.DateTimeFormat("zh-CN", {
   hour12: false,
 });
 
-export default async function TeacherExamPage() {
+export default async function TeacherExamPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ createExamBankId?: string }>;
+}) {
   const session = await requireTeacherPage();
+  const sp = (await searchParams) ?? {};
   // 到期考试惰性收卷：先写状态再查列表，教师看到的就是最终结果
   await autoCloseExpiredExams(session.uid);
-  // v2 迁移前留下的原件在这里按教师惰性清理，解析成功才删
-  await cleanupLegacyOriginals(session.uid);
 
-  const [materials, banks, exams, classes, groups] = await Promise.all([
-    prisma.examMaterial.findMany({
-      where: { teacherId: session.uid },
-      orderBy: { createdAt: "desc" },
-      take: 50,
-      select: {
-        id: true,
-        fileName: true,
-        sizeBytes: true,
-        charCount: true,
-        status: true,
-        parseError: true,
-        relPath: true,
-        createdAt: true,
-        _count: { select: { banks: true } },
+  const [kbDocs, banks, exams, classes, groups] = await Promise.all([
+    prisma.kbDocument.count({
+      where: {
+        status: "PARSED",
+        OR: [{ ownerId: session.uid, scope: "TEACHER_PRIVATE" }, { scope: "PUBLIC" }],
       },
     }),
     prisma.questionBank.findMany({
@@ -97,18 +88,6 @@ export default async function TeacherExamPage() {
     statsByBank.set(g.bankId, cur);
   }
 
-  const materialItems: MaterialItem[] = materials.map((m) => ({
-    id: m.id,
-    fileName: m.fileName,
-    sizeBytes: m.sizeBytes,
-    charCount: m.charCount,
-    status: m.status,
-    parseError: m.parseError,
-    linkedBanks: m._count.banks,
-    canRetry: m.status === "FAILED" && !!m.relPath,
-    createdAtLabel: TIME_FMT.format(m.createdAt),
-  }));
-
   const bankItems: WorkbenchBank[] = banks.map((b) => ({
     id: b.id,
     title: b.title,
@@ -117,19 +96,25 @@ export default async function TeacherExamPage() {
     createdAtLabel: TIME_FMT.format(b.createdAt),
   }));
 
-  const examItems: WorkbenchExam[] = exams.map((e) => ({
-    id: e.id,
-    title: e.title,
-    className: e.class.name,
-    status: e.status,
-    windowLabel: WINDOW_LABEL[examWindow(e)],
-    questionCount: e._count.questions,
-    totalPoints: e.totalPoints,
-    attemptCount: e._count.attempts,
-    createdAtLabel: TIME_FMT.format(e.createdAt),
-  }));
+  const examItems: WorkbenchExam[] = exams.map((e) => {
+    const windowKey = examWindow(e);
+    return {
+      id: e.id,
+      title: e.title,
+      className: e.class.name,
+      status: e.status,
+      windowKey,
+      windowLabel: WINDOW_LABEL[windowKey],
+      questionCount: e._count.questions,
+      totalPoints: e.totalPoints,
+      attemptCount: e._count.attempts,
+      createdAtLabel: TIME_FMT.format(e.createdAt),
+    };
+  });
 
   const publishedTotal = bankItems.reduce((s, b) => s + b.published, 0);
+  const draftTotal = bankItems.reduce((s, b) => s + b.draft, 0);
+  const openExams = examItems.filter((e) => e.windowKey === "OPEN" || e.windowKey === "UPCOMING").length;
 
   return (
     <AppShell
@@ -139,17 +124,18 @@ export default async function TeacherExamPage() {
       nav={teacherNav()}
     >
       <ExamWorkbench
-        materialItems={materialItems}
         banks={bankItems}
         exams={examItems}
         classes={classes}
         bankOptions={bankItems.map((b) => ({ id: b.id, title: b.title, published: b.published }))}
+        initialExamBankId={sp.createExamBankId}
         stats={{
-          materials: materials.length,
-          parsed: materials.filter((m) => m.status === "PARSED").length,
-          chars: materials.reduce((s, m) => s + m.charCount, 0),
+          kbDocs,
           banks: bankItems.length,
           published: publishedTotal,
+          draft: draftTotal,
+          exams: examItems.length,
+          openExams,
         }}
       />
     </AppShell>

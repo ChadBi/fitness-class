@@ -18,12 +18,15 @@ async function closeMatching(where: Prisma.ExamWhereInput): Promise<number> {
 
   let closed = 0;
   for (const exam of expired) {
-    await autoSubmitPending(exam.id);
+    // 先原子关卷再收答卷：避免并发请求重复触发全班收卷，也阻止新答卷继续提交
     const res = await prisma.exam.updateMany({
       where: { id: exam.id, status: "PUBLISHED" },
       data: { status: "CLOSED" },
     });
-    closed += res.count;
+    if (res.count > 0) {
+      await autoSubmitPending(exam.id);
+      closed += res.count;
+    }
   }
   return closed;
 }

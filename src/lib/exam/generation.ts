@@ -72,8 +72,12 @@ function view(job: {
 }
 
 async function loadMaterials(teacherId: string, ids: string[]): Promise<MaterialSource[]> {
-  const rows = await prisma.examMaterial.findMany({
-    where: { id: { in: ids }, teacherId, status: "PARSED" },
+  const rows = await prisma.kbDocument.findMany({
+    where: {
+      id: { in: ids },
+      status: "PARSED",
+      OR: [{ ownerId: teacherId, scope: "TEACHER_PRIVATE" }, { scope: "PUBLIC" }],
+    },
     select: { id: true, fileName: true, textContent: true },
   });
   return rows
@@ -109,7 +113,10 @@ export async function createGenerationJob(
   input: GenerationInput
 ): Promise<JobView> {
   const links = await prisma.questionBankMaterial.findMany({
-    where: { bankId, material: { teacherId } },
+    where: {
+      bankId,
+      material: { OR: [{ ownerId: teacherId, scope: "TEACHER_PRIVATE" }, { scope: "PUBLIC" }] },
+    },
     select: { materialId: true },
     orderBy: { createdAt: "asc" },
   });
@@ -149,21 +156,28 @@ export async function createGenerationJob(
 }
 
 /** 执行一批；返回最新状态。同一 job 的并发调用会被进程内锁挡住 */
-export async function runGenerationStep(jobId: string, teacherId: string): Promise<JobView> {
+export async function runGenerationStep(jobId: string, teacherId: string, bankId?: string): Promise<JobView> {
   const job = await prisma.generationJob.findFirst({
-    where: { id: jobId, teacherId },
+    where: { id: jobId, teacherId, ...(bankId ? { bankId } : {}) },
   });
   if (!job) throw new Error("出题任务不存在");
-  if (job.status === "DONE" || job.status === "FAILED") return view({ ...job, round: 0 });
+  if (job.status === "DONE" || job.status === "FAILED") return view(job);
 
-  if (busyJobs.has(jobId)) return view({ ...job, round: 0 });
+  if (busyJobs.has(jobId)) return view(job);
   busyJobs.add(jobId);
   try {
     const params = job.params as unknown as StoredParams;
     const spec: BatchSpec | undefined = params.specs[job.doneBatches];
 
-    // 没有下一批了：先看是否需要换片段补题，否则收尾
+    // 没有下一批了：若全部批次均失败且零产出则置 FAILED，否则视缺口决定是否补题或收尾
     if (!spec) {
+      if (job.created === 0 && job.error) {
+        const failed = await prisma.generationJob.update({
+          where: { id: jobId },
+          data: { status: "FAILED" },
+        });
+        return view(failed);
+      }
       const gap = job.total - job.created;
       if (gap > 0 && params.round < 2) {
         const materials = await loadMaterials(teacherId, params.materialIds);
@@ -186,20 +200,21 @@ export async function runGenerationStep(jobId: string, teacherId: string): Promi
               params: JSON.parse(JSON.stringify(nextParams)) as object,
             },
           });
-          return view({ ...updated, round });
+          return view(updated);
         }
       }
       const done = await prisma.generationJob.update({
         where: { id: jobId },
         data: { status: "DONE", error: gap > 0 ? `模型只生成了 ${job.created}/${job.total} 道，可再发起一次出题` : null },
       });
-      return view({ ...done, round: params.round });
+      return view(done);
     }
 
     await prisma.generationJob.update({ where: { id: jobId }, data: { status: "RUNNING" } });
 
     let created = 0;
     let stepError: string | null = null;
+    let fatal = false;
     try {
       const system = buildGenerateSystemPrompt();
       const user = buildGenerateUserPrompt({
@@ -246,10 +261,19 @@ export async function runGenerationStep(jobId: string, teacherId: string): Promi
       if (created === 0 && skipped > 0) stepError = `本批模型返回的 ${skipped} 道题均不合规或重复`;
     } catch (e) {
       if (e instanceof AiError) {
+        fatal = e.kind === "no_key" || (e.kind === "http" && /\b(401|403)\b/.test(e.message));
         stepError = e.kind === "no_key" ? "未配置 DEEPSEEK_API_KEY" : `模型调用失败：${e.message.slice(0, 120)}`;
       } else {
         stepError = e instanceof Error ? e.message.slice(0, 160) : "生成失败";
       }
+    }
+
+    if (fatal) {
+      const failed = await prisma.generationJob.update({
+        where: { id: jobId },
+        data: { status: "FAILED", error: stepError },
+      });
+      return view(failed);
     }
 
     const updated = await prisma.generationJob.update({
@@ -260,7 +284,7 @@ export async function runGenerationStep(jobId: string, teacherId: string): Promi
         error: stepError,
       },
     });
-    return view({ ...updated, round: params.round });
+    return view(updated);
   } finally {
     busyJobs.delete(jobId);
   }
@@ -273,7 +297,7 @@ export async function listActiveJobs(bankId: string, teacherId: string): Promise
     orderBy: { createdAt: "desc" },
     take: 5,
   });
-  return jobs.map((j) => view({ ...j, round: 0 }));
+  return jobs.map((j) => view(j));
 }
 
 export const generationInputSchema = z.object({

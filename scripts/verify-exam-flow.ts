@@ -125,7 +125,7 @@ async function main() {
     await teacher.getByText(MATERIAL_NAME_2, { exact: false }).first().waitFor({ timeout: 60000 });
     log("批量上传 2 份资料完成");
     await shot(teacher, "02-material-uploaded.png");
-    const mats = await prisma.examMaterial.findMany({
+    const mats = await prisma.kbDocument.findMany({
       where: { fileName: { in: [MATERIAL_NAME, MATERIAL_NAME_2] }, status: "PARSED" },
       orderBy: { createdAt: "desc" },
       take: 2,
@@ -283,7 +283,7 @@ async function main() {
       if (examId) await prisma.exam.delete({ where: { id: examId } }).catch(() => {});
       if (bankId) await prisma.questionBank.delete({ where: { id: bankId } }).catch(() => {});
       for (const id of materialIds) {
-        await prisma.examMaterial.delete({ where: { id } }).catch(() => {});
+        await prisma.kbDocument.delete({ where: { id } }).catch(() => {});
       }
       await prisma.$disconnect();
     } catch {

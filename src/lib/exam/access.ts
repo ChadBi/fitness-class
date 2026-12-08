@@ -42,12 +42,16 @@ export async function loadOwnedBank(id: string) {
   return bank ? { session, bank } : null;
 }
 
-/** 批量取自己名下已解析成功的资料（含正文），供多资料出题 */
+/** 批量取自己名下或公共库中已解析成功的文档（含正文），供多资料出题 */
 export async function loadOwnedParsedMaterials(ids: string[]) {
   const session = await requireExamTeacher();
-  const materials = await prisma.examMaterial.findMany({
-    where: { id: { in: ids }, teacherId: session.uid, status: "PARSED" },
-    select: { id: true, fileName: true, textContent: true, charCount: true, teacherId: true },
+  const materials = await prisma.kbDocument.findMany({
+    where: {
+      id: { in: ids },
+      status: "PARSED",
+      OR: [{ ownerId: session.uid, scope: "TEACHER_PRIVATE" }, { scope: "PUBLIC" }],
+    },
+    select: { id: true, fileName: true, textContent: true, charCount: true, ownerId: true },
   });
   return { session, materials: materials.filter((m) => !!m.textContent) };
 }

@@ -25,11 +25,14 @@ export default async function BankDetailPage({ params }: { params: Promise<{ id:
   if (!bank) notFound();
 
   const [materials, links, questions, jobs] = await Promise.all([
-    prisma.examMaterial.findMany({
-      where: { teacherId: session.uid, status: "PARSED" },
+    prisma.kbDocument.findMany({
+      where: {
+        status: "PARSED",
+        OR: [{ ownerId: session.uid, scope: "TEACHER_PRIVATE" }, { scope: "PUBLIC" }],
+      },
       orderBy: { createdAt: "desc" },
       take: 100,
-      select: { id: true, fileName: true, charCount: true },
+      select: { id: true, fileName: true, charCount: true, scope: true },
     }),
     prisma.questionBankMaterial.findMany({
       where: { bankId: id },

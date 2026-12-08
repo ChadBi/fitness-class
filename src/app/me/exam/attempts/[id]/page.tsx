@@ -4,18 +4,66 @@
  * 报告懒生成：交卷事务不碰模型，第一次打开这里才调 AI；
  * 模型不可用时自动降级成静态文案，页面永远可用。
  */
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppShell } from "@/components/app-shell";
+import { Sk } from "@/components/skeleton";
 import { SectionTitle, StatStrip } from "@/components/ui";
 import { requireStudentPage } from "@/lib/auth/guards";
-import { computeWeakPoints, ensureExamReport, toReportDetails } from "@/lib/exam/report";
+import { computeWeakPoints, ensureExamReport, toReportDetails, type PreloadedReportInput } from "@/lib/exam/report";
 import type { GradeRow } from "@/lib/exam/grade";
 import { QUESTION_TYPE_LABEL } from "@/lib/exam/types";
 import { prisma } from "@/lib/db";
 import { studentNav } from "@/lib/nav";
 
 export const dynamic = "force-dynamic";
+
+function ReportSummarySkeleton() {
+  return (
+    <div className="card space-y-3 px-5 py-4" aria-busy="true">
+      <Sk className="h-3.5 w-3/4" />
+      <Sk className="h-3.5 w-1/2" />
+      <div className="space-y-2 border-t border-line pt-3">
+        <Sk className="h-3 w-full" />
+        <Sk className="h-3 w-5/6" />
+      </div>
+    </div>
+  );
+}
+
+async function ReportSummaryCard({
+  attemptId,
+  correctCount,
+  preloaded,
+}: {
+  attemptId: string;
+  correctCount: number;
+  preloaded: PreloadedReportInput;
+}) {
+  let report: Awaited<ReturnType<typeof ensureExamReport>> = null;
+  try {
+    report = await ensureExamReport(attemptId, preloaded);
+  } catch (e) {
+    console.warn("[exam report] 报告生成异常：", e instanceof Error ? e.message : e);
+  }
+
+  return (
+    <div className="card space-y-3 px-5 py-4">
+      <p className="text-[12.5px] leading-relaxed text-ink">
+        {report?.summary ?? `本次共作答 ${preloaded.details.length} 题，答对 ${correctCount} 题。`}
+      </p>
+      {report?.suggestions && (
+        <div className="whitespace-pre-line border-t border-line pt-3 text-[12px] leading-relaxed text-body">
+          {report.suggestions}
+        </div>
+      )}
+      {!report && (
+        <p className="text-[11px] text-sub">详细评语暂时不可用，逐题解析与统计不受影响。</p>
+      )}
+    </div>
+  );
+}
 
 export default async function AttemptReportPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -60,13 +108,16 @@ export default async function AttemptReportPage({ params }: { params: Promise<{ 
 
   const details = toReportDetails(gradeRows, answerMap);
   const weakPoints = computeWeakPoints(details);
-
-  let report: Awaited<ReturnType<typeof ensureExamReport>> = null;
-  try {
-    report = await ensureExamReport(id);
-  } catch (e) {
-    console.warn("[exam report] 报告生成异常：", e instanceof Error ? e.message : e);
-  }
+  const preloaded: PreloadedReportInput = {
+    meta: {
+      score: attempt.score ?? 0,
+      totalPoints: attempt.totalPoints,
+      correctCount: attempt.correctCount,
+      totalCount: details.length,
+    },
+    weakPoints,
+    details,
+  };
 
   const rate = details.length ? Math.round((attempt.correctCount / details.length) * 100) : 0;
 
@@ -87,19 +138,9 @@ export default async function AttemptReportPage({ params }: { params: Promise<{ 
 
         <div>
           <SectionTitle title="总体评语与建议" desc="AI 依据本次逐题作答生成，仅供参考；知识点以老师讲解为准。" />
-          <div className="card space-y-3 px-5 py-4">
-            <p className="text-[12.5px] leading-relaxed text-ink">
-              {report?.summary ?? "本次共作答 " + details.length + " 题，答对 " + attempt.correctCount + " 题。"}
-            </p>
-            {report?.suggestions && (
-              <div className="whitespace-pre-line border-t border-line pt-3 text-[12px] leading-relaxed text-body">
-                {report.suggestions}
-              </div>
-            )}
-            {!report && (
-              <p className="text-[11px] text-sub">详细评语暂时不可用，逐题解析与统计不受影响。</p>
-            )}
-          </div>
+          <Suspense fallback={<ReportSummarySkeleton />}>
+            <ReportSummaryCard attemptId={id} correctCount={attempt.correctCount} preloaded={preloaded} />
+          </Suspense>
         </div>
 
         {weakPoints.length > 0 && (

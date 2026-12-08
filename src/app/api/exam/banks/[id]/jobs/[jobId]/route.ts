@@ -31,7 +31,12 @@ export async function POST(_req: Request, ctx: Ctx) {
     const { id, jobId } = await ctx.params;
     const loaded = await loadOwnedBank(id);
     if (!loaded) return NextResponse.json({ ok: false, error: "题库不存在" }, { status: 404 });
-    const job = await runGenerationStep(jobId, loaded.session.uid);
+    const exists = await prisma.generationJob.findFirst({
+      where: { id: jobId, bankId: id, teacherId: loaded.session.uid },
+      select: { id: true },
+    });
+    if (!exists) return NextResponse.json({ ok: false, error: "任务不存在" }, { status: 404 });
+    const job = await runGenerationStep(jobId, loaded.session.uid, id);
     return NextResponse.json({ ok: true, job });
   } catch (err) {
     return jsonError(err);

@@ -23,8 +23,11 @@ export async function GET(_req: Request, ctx: Ctx) {
     const { session } = loaded;
 
     const [all, links] = await Promise.all([
-      prisma.examMaterial.findMany({
-        where: { teacherId: session.uid, status: "PARSED" },
+      prisma.kbDocument.findMany({
+        where: {
+          status: "PARSED",
+          OR: [{ ownerId: session.uid, scope: "TEACHER_PRIVATE" }, { scope: "PUBLIC" }],
+        },
         orderBy: { createdAt: "desc" },
         select: { id: true, fileName: true, charCount: true, createdAt: true },
       }),
@@ -67,8 +70,12 @@ export async function PUT(req: Request, ctx: Ctx) {
 
     const ids = Array.from(new Set(parsed.data.materialIds));
     const owned = ids.length
-      ? await prisma.examMaterial.findMany({
-          where: { id: { in: ids }, teacherId: session.uid, status: "PARSED" },
+      ? await prisma.kbDocument.findMany({
+          where: {
+            id: { in: ids },
+            status: "PARSED",
+            OR: [{ ownerId: session.uid, scope: "TEACHER_PRIVATE" }, { scope: "PUBLIC" }],
+          },
           select: { id: true },
         })
       : [];
