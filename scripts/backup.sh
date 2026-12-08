@@ -25,14 +25,40 @@ DB_NAME="${DB_NAME:-fitness}"
 STAMP="$(date +%Y%m%d-%H%M%S)"
 OUT="$BACKUP_DIR/fitness-$STAMP.sql.gz"
 
+encrypt_if_configured() {
+  local src="$1"
+  if [ -n "${BACKUP_ENC_PASSPHRASE:-}" ]; then
+    openssl enc -aes-256-cbc -pbkdf2 -salt -pass env:BACKUP_ENC_PASSPHRASE -in "$src" -out "$src.enc"
+    rm -f "$src"
+    echo "$src.enc"
+  else
+    echo "$src"
+  fi
+}
+
+sync_remote_if_configured() {
+  local file="$1"
+  if [ -z "${BACKUP_REMOTE_DEST:-}" ]; then
+    return 0
+  fi
+  if command -v rclone >/dev/null 2>&1; then
+    rclone copy "$file" "$BACKUP_REMOTE_DEST"
+  else
+    scp -q -o BatchMode=yes "$file" "$BACKUP_REMOTE_DEST/"
+  fi
+  echo "[$(date '+%F %T')] 已同步至异地：$BACKUP_REMOTE_DEST"
+}
+
 echo "[$(date '+%F %T')] 开始备份 $DB_NAME"
 
 docker exec -e PGPASSWORD="$(grep -E '^POSTGRES_PASSWORD=' "$ENV_FILE" | cut -d= -f2 | tr -d '"')" \
   fitness-class-db-1 pg_dump -U "$DB_USER" -d "$DB_NAME" --no-owner --no-privileges \
   | gzip > "$OUT"
 
+OUT="$(encrypt_if_configured "$OUT")"
 SIZE="$(du -h "$OUT" | cut -f1)"
 echo "[$(date '+%F %T')] 备份完成：$OUT（$SIZE）"
+sync_remote_if_configured "$OUT"
 
 # 健美操示范视频（媒体卷）。按周备份：视频不是每节课都变，天天压一份太占带宽与空间。
 # MEDIA_BACKUP_WEEKDAY 默认 7（周日）。MEDIA_BACKUP=0 可关闭。
@@ -44,9 +70,11 @@ if [ "$MEDIA_BACKUP" = "1" ] && [ "$(date +%u)" = "$MEDIA_WEEKDAY" ]; then
   if docker exec fitness-class-app-1 test -d "$MEDIA_DIR_IN_CONTAINER" 2>/dev/null; then
     docker exec fitness-class-app-1 tar -czf - -C "$MEDIA_DIR_IN_CONTAINER" . > "$MEDIA_OUT"
     gzip -t "$MEDIA_OUT"
+    MEDIA_OUT="$(encrypt_if_configured "$MEDIA_OUT")"
     echo "[$(date '+%F %T')] 媒体备份完成：$MEDIA_OUT（$(du -h "$MEDIA_OUT" | cut -f1)）"
+    sync_remote_if_configured "$MEDIA_OUT"
     # 恢复：docker exec -i fitness-class-app-1 tar -xzf - -C /app/media < media-xxx.tar.gz
-    find "$BACKUP_DIR" -name 'media-*.tar.gz' -mtime "+$KEEP_DAYS" -print -delete | wc -l \
+    find "$BACKUP_DIR" -name 'media-*.tar.gz*' -mtime "+$KEEP_DAYS" -print -delete | wc -l \
       | xargs -I{} echo "[$(date '+%F %T')] 清理过期媒体备份 {} 个"
   else
     echo "[$(date '+%F %T')] 跳过媒体备份：容器内没有 $MEDIA_DIR_IN_CONTAINER"
@@ -54,7 +82,7 @@ if [ "$MEDIA_BACKUP" = "1" ] && [ "$(date +%u)" = "$MEDIA_WEEKDAY" ]; then
 fi
 
 # 清理过期备份
-DELETED="$(find "$BACKUP_DIR" -name 'fitness-*.sql.gz' -mtime "+$KEEP_DAYS" -print -delete | wc -l)"
+DELETED="$(find "$BACKUP_DIR" -name 'fitness-*.sql.gz*' -mtime "+$KEEP_DAYS" -print -delete | wc -l)"
 [ "$DELETED" -gt 0 ] && echo "[$(date '+%F %T')] 清理过期备份 $DELETED 个"
 
 # 保留最近 7 份的列表
