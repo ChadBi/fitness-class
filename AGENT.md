@@ -102,6 +102,7 @@ npm run verify          # 国标 68 项 + 评分引擎 55 项
 npm run test:pose       # 健美操姿态算法 31 项
 npm run test:exam:all   # 考试解析、出题逻辑、判分测试
 npm run test:regressions # IP 头解析、会话历史顺序等回归护栏
+npm run test:muscle     # 肌肉动作规则（体感试验域）
 npm run build           # Next.js 生产构建校验（Windows 本机见 README 的 trace EPERM 说明）
 ```
 

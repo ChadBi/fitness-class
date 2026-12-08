@@ -11,7 +11,9 @@
 ### Added
 - 3D 解剖模型资产试用：`npm run anatomy:assets` 拉取 BodyParts3D 4.0（CC BY 4.0）打包资产；
   `/teacher/anatomy-demo` 页可旋转人体、高亮目标肌肉、切换肌肉/骨骼层。
-- `npm run test:anatomy` 资产自检（缺资产时跳过）。
+- 肌肉动作体感联动：新增 `src/lib/pose/muscle-actions.ts` 规则字典（三角肌侧平举、肱二头肌弯举、
+  胸大肌扩胸、股四头肌深蹲），复用 `PoseStage` 摄像头推理做实时判定，骨架标注未达标关节。
+- `npm run test:anatomy` 资产自检（缺资产时跳过）、`npm run test:muscle` 动作规则测试（12 项）。
 - `docs/解剖模型资产试用.md` 与方案文档第七节补充资产选型与授权结论。
 
 ## [v0.5.0] — 2026-12-08（知识库与智能体）
