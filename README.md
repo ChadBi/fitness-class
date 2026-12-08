@@ -7,7 +7,65 @@
 
 Next.js 15（App Router）· TypeScript · Tailwind CSS · Prisma · PostgreSQL（Docker）· DeepSeek
 
+## 从零恢复（clone 之后必做）
+
+仓库为了避免塞进密钥和几十 MB 的二进制，以下内容**有意不进 git**。全新 clone 下来直接 `npm run dev` 会踩三类坑：连不上数据库（缺 `.env`）、训练页 404（缺姿态模型）、登录 JWT 报错（缺 `AUTH_SECRET`）。
+
+| 缺失项 | 为什么不在库里 | 怎么补 |
+| --- | --- | --- |
+| `.env` | 密钥、本机数据库口令 | `cp .env.example .env`，至少改 `AUTH_SECRET` |
+| `.env.production` | 线上 compose 的强密码与密钥 | `cp .env.production.example .env.production`，逐项填写 |
+| `public/pose/` | MediaPipe wasm + 模型，约 48 MB（含 `.gz` 预压缩副本） | `npm run pose:assets`。**必须在 `npm install` 之后**：脚本从 `node_modules/@mediapipe/tasks-vision` 读版本、拷 wasm，再下载 `.task` 模型 |
+| `pgdata/`（Docker 卷） | 数据库实体 | 本地 `db:up` → `db:push` → `db:seed`；生产从 `backups/fitness-*.sql.gz` 恢复 |
+| `media/` | 教师录制的示范视频 | 本地不用管，上传时自动建目录；生产在数据卷 `fitness-class-media`，从 `backups/media-*.tar.gz` 恢复 |
+| `.smoke.env` | 冒烟测试的登录 token | 只在跑浏览器验证脚本时需要，现场生成 |
+| `.next/`、`node_modules/`、`*.log`、`.shots/`、`scripts/.visual-*.png`、`scripts/.login-*.png` | 构建与验证产物 | 不用恢复，命令跑一遍自动回来 |
+
+### 最短路径（本地开发）
+
+```bash
+git clone <仓库地址> && cd 体测        # 若尚未配置远程，直接拷贝已有工程目录亦可
+cp .env.example .env                  # 改 AUTH_SECRET；AI 密钥留空也能跑
+npm install                           # 国内网络见文末「npm 安装失败时」
+npm run pose:assets                   # 下载模型 + wasm，约 48 MB
+npm run db:up && npm run db:push && npm run db:seed
+npm run dev
+```
+
+`pose:assets` 幂等，已有文件会跳过；国内访问不了官方模型仓库时用镜像：
+`POSE_MODEL_MIRROR=https://你的镜像 npm run pose:assets`。
+
+### 怎么确认补齐了
+
+```bash
+npm run verify        # 国标 68 项 + 评分引擎 55 项，不需要数据库
+npm run verify:all    # 再加 5 组集成测试（保存 / AI / 导入 / 简报 / 演示），需要数据库
+npm run test:pose     # 姿态算法 31 项，合成骨架，不需要摄像头
+curl -sI http://localhost:3000/pose/v1.1.1/models/pose_landmarker_lite.task | head -1
+```
+
+最后一条要返回 `200`。再打开 http://localhost:3000/login 用下方演示账号登录，进训练页时浏览器控制台不应出现 `/pose/` 的 404。
+
+**版本号对不上是最常见的 404**：`pose:assets` 会按 `node_modules` 里实际安装的版本生成 `public/pose/vX.Y.Z/`，结尾也会打印应填的 `NEXT_PUBLIC_POSE_ASSET_VERSION`。它必须和 `.env` 里的值一致，否则目录名对不上；改完 `.env` 要重启 dev，生产环境则要**重建镜像**（`NEXT_PUBLIC_*` 是构建期内联的）。
+
+### 部署到服务器时多两步
+
+`scripts/deploy.sh` 打包时**排除了 `public/pose`**，改由第 3 步单独同步到 `/opt/fitness-class/pose-assets`，交给系统 nginx 直发（gzip + 长缓存）。所以：
+
+1. 本地必须先跑过 `npm run pose:assets`，否则部署脚本会打印「跳过：本地没有 public/pose」，线上训练页直接 404。
+2. nginx 要 include `deploy/nginx-pose.conf`，见 `docs/部署说明.md`。`NEXT_PUBLIC_POSE_*` 是**构建期内联**的，改了版本或 CDN 地址必须重建镜像才生效。
+
+生产数据恢复（会覆盖现有数据，执行前先确认备份）：
+
+```bash
+gunzip -c backups/fitness-YYYYMMDD-HHMMSS.sql.gz | \
+  docker exec -i fitness-class-db-1 psql -U fitness -d fitness
+docker exec -i fitness-class-app-1 tar -xzf - -C /app/media < backups/media-YYYYMMDD-HHMMSS.tar.gz
+```
+
 ## 快速开始
+
+以下假设你已完成上面的恢复清单。
 
 ```bash
 # 1. 起数据库（需要 Docker）
@@ -27,7 +85,7 @@ npm run dev
 
 ### AI 密钥与模型填在哪
 
-打开项目根目录的 **`.env`**，前四行就是：
+打开项目根目录的 **`.env`**（若还没有，按上面的恢复清单从 `.env.example` 复制），前四行就是：
 
 ```bash
 DEEPSEEK_API_KEY="sk-你的密钥"
@@ -146,11 +204,13 @@ src/
     items.ts          成绩记录拆解、等级配色
     db.ts             Prisma 单例
 data/standard/        国标 JSON（唯一数据源，改版只改这里）
-public/pose/          姿态模型与 wasm（40MB + 预压缩副本，由 npm run pose:assets 生成，不进 git）
+public/pose/          姿态模型与 wasm（约 48MB，由 npm run pose:assets 生成，不进 git；见「从零恢复」）
 prisma/               schema 与 seed
 scripts/              国标自检、引擎测试、开发令牌、姿态资源下载
 ref/                  江南大学原表截图、参考产品文章
-docs/                 可行性研究、项目规划书、部署说明、健美操 AI 识别
+docs/                 可行性研究、项目规划书、部署说明、健美操 AI 识别、
+                      模块诊断报告、肌肉动作体感识别融入方案、ROADMAP
+CHANGELOG.md          版本沿革（v0.1.0 起，含历史提交哈希）
 ```
 
 ### 鉴权为什么写在 layout
@@ -222,6 +282,18 @@ docs/                 可行性研究、项目规划书、部署说明、健美�
 - 教师端多班横向对比、学生端历史批次明细下钻
 
 ## 注意事项
+
+### Windows 本机 build 报 `.next/trace` EPERM
+
+Next 15.5 在某些情况下会让两个写入流同时打开 `.next/trace`，Windows 下表现为
+`EPERM: operation not permitted, open '.next/trace'`，删掉 `.next` 重建也会复现。
+这是本机的 trace 写入竞态，不是业务代码问题。验证构建时可临时抑制 trace 事件：
+
+```bash
+NEXT_TRACE_SPAN_THRESHOLD_MS=999999999 npm run build
+```
+
+该变量只影响构建追踪日志，不改变产物；生产镜像里用 Linux 容器构建，无需设置。
 
 ### npm 安装失败时
 
