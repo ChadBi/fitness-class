@@ -4,6 +4,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { verifyPassword } from "@/lib/auth/password";
+import { pickClientIp } from "@/lib/auth/client-ip";
 import { setSessionCookie, homeFor, clearSessionCookie } from "@/lib/auth/session";
 import {
   isLocked,
@@ -16,11 +17,11 @@ import {
   IP_LIMIT,
 } from "@/lib/auth/rate-limit";
 
+// 账号不存在或停用时照样走一遍 bcrypt，消除账号存在性耗时侧信道
+const DUMMY_PASSWORD_HASH = "$2b$10$N9qo8uLOickgx2ZMRZoMyeIjZAgcfl7p92ldGxad68LJZdL17lhWy";
+
 async function clientIp(): Promise<string> {
-  const h = await headers();
-  const fwd = h.get("x-forwarded-for");
-  if (fwd) return fwd.split(",")[0].trim();
-  return h.get("x-real-ip") ?? "unknown";
+  return pickClientIp(await headers());
 }
 
 export async function loginAction(formData: FormData) {
@@ -51,9 +52,9 @@ export async function loginAction(formData: FormData) {
     },
   });
 
-  // 统一错误提示，不区分「账号不存在」与「密码错误」，避免被用来枚举账号
-  const ok =
-    !!user && user.status === "ACTIVE" && (await verifyPassword(password, user.passwordHash));
+  // 统一错误提示与耗时，避免被用来枚举账号
+  const passwordOk = await verifyPassword(password, user?.passwordHash ?? DUMMY_PASSWORD_HASH);
+  const ok = !!user && user.status === "ACTIVE" && passwordOk;
 
   if (!ok) {
     recordFailure(aKey, ACCOUNT_LIMIT.windowMs);

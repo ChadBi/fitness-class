@@ -89,13 +89,16 @@ export async function assertUser(): Promise<SessionPayload> {
   const s = await readSession();
   if (!s) throw new UnauthorizedError();
 
-  // 同 requireUserPage：接口侧也要确认账号仍然有效
+  // 同 requireUserPage：接口侧也要确认账号仍然有效且已完成强制改密
   const user = await prisma.user.findUnique({
     where: { id: s.uid },
-    select: { status: true },
+    select: { status: true, mustChangePassword: true, role: true },
   });
   if (!user) throw new UnauthorizedError();
   if (user.status !== "ACTIVE") throw new UnauthorizedError("账号已停用");
+  if (user.mustChangePassword && user.role !== "ADMIN") {
+    throw new ForbiddenError("请先前往账号设置修改初始密码");
+  }
 
   return s;
 }
