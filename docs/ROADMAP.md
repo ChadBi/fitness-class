@@ -27,10 +27,10 @@
 - [x] 复用 `angles.ts` / `features.ts` 实现目标角度判定与左右对称检测（`test:muscle` 12 项）
 - [x] 实时反馈带实测数值，骨架上标出未达标关节
 - [x] 试用页接上摄像头：选肌肉 → 开始跟练 → 实时分数与反馈 → 3D 高亮，页面标注「试验性」
-- [ ] 教师端大屏演示模式（全屏、提示音、轮次得分）
+- [x] 教师端大屏模式（全屏、提示音、镜像、计时、轮次统计、判定防抖）
 - [ ] 不落库、不上传视频；`scoringVersion: muscle-exp-v1`
 
-**验收门槛**：`test:pose`、`test:anatomy`、`test:muscle` 全绿；无视频上传请求；红线圈检查（不写 `ScoreRecord`/`BatchResult`）通过。
+**验收门槛**：`test:pose`、`test:anatomy`、`test:muscle`、`test:session` 全绿；无视频上传请求；红线圈检查（不写 `ScoreRecord`/`BatchResult`）通过。
 
 ## v0.6.1 — 课堂轮次与权限
 
