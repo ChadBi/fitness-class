@@ -18,6 +18,12 @@ next-env.d.ts
 *.db
 *.db-journal
 pgdata/
+# 数据库/媒体/源码发布备份可能含真实学生信息，绝不入库
+backups/
+*.sql
+*.sql.gz
+*.sql.gz.enc
+*.dump
 
 # 健美操姿态资源（约 48MB 二进制，含预压缩副本），由 `npm run pose:assets` 生成，不进版本库。
 # 注意：docker build 会 COPY public/，所以**部署前必须在本地跑一次该命令**，
