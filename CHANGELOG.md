@@ -8,7 +8,32 @@
 
 ## [Unreleased]
 
+## [v0.6.0] — 2026-12-12（体感课堂与工程交付加固）
+
 ### Added
+- 3D 解剖模型、4 个肌肉动作实时规则、课堂大屏与轮次统计；试验域与国标成绩继续隔离。
+- GitHub 公开仓库 `ChadBi/fitness-class`，`main`、历史标签和 v0.6.0 标签纳入远程备份。
+- 加密数据库备份、SHA-256 校验、异地同步选项、`scripts/restore-backup.sh` 临时库安全恢复；
+  本机已完成加密备份与临时数据库恢复演练。
+- `aiwork/` AI 工作报告制度；`docs/project/roadmap.json` 单一数据源及 Excel / Markdown 计划视图。
+- ESLint 9 平面配置、GitHub Actions CI、统一 `test:unit` / `test:db` / `test:release`。
+- `test:permissions` 角色归属回归与 `test:schema` HNSW / 结构漂移检查。
+
+### Changed
+- **ADMIN 调整为超级管理员**：可跨教师、跨班级查看和修改全部教学数据；普通教师仍限本人资源，
+  学生仍只能访问本人数据。管理员 AI 工具保持只读。
+- 健美操模板仅录制者本人或管理员可停用 / 管理视频，其他教师不能再停用他人套路。
+- 本地 `npm run db:push` 改为 `prisma migrate deploy`；`prisma db push` 仅保留为显式的 schema-only 试验命令。
+- README 重构为产品入口；从零恢复、Windows 踩坑、性能背景迁移至 `docs/开发环境恢复.md`。
+- 原“教育部上报固定模板导出”正式取消，改为通用数据导出，不伪造上报格式。
+
+### Known limits
+- 3D 浏览器表现、真实摄像头阈值与稳定性、手机 / 大屏兼容性、30 人课堂试点尚待实测。
+- 生产备份 cron、异地复制、告警与数据库 + 媒体联合恢复尚待服务器侧确认。
+- 依赖安全审计暂未做破坏性升级，作为 backlog 单独跟进。
+
+### v0.6.0 包含的体感增量（原 Unreleased）
+
 - 3D 解剖模型资产试用：`npm run anatomy:assets` 拉取 BodyParts3D 4.0（CC BY 4.0）打包资产；
   `/teacher/anatomy-demo` 页可旋转人体、高亮目标肌肉、切换肌肉/骨骼层。
 - 肌肉动作体感联动：新增 `src/lib/pose/muscle-actions.ts` 规则字典（三角肌侧平举、肱二头肌弯举、
@@ -22,7 +47,7 @@
 ## [v0.5.0] — 2026-12-08（知识库与智能体）
 
 > 本次已按 `GIT_CONVENTIONS.md` 拆成 14 笔原子提交。
-> 仓库仍**无远程**，tag 仅在本机；配置 `origin` 后需推送 `main` 与 `v0.5.0`。
+> 发布当时仓库暂无远程；2026-12-12 起 `main` 与 `v0.5.0` 已推送至 `github.com/ChadBi/fitness-class`。
 
 ### Added
 - 共享知识库：PDF/DOCX/TXT/MD/XLSX/CSV 分片上传（≤8MB/片）、解析、切片、pgvector 混合检索、按角色的可见范围与班级授权。
