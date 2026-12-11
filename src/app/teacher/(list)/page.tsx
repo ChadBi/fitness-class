@@ -2,7 +2,7 @@ import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireTeacherPage } from "@/lib/auth/guards";
 import { AppShell } from "@/components/app-shell";
-import { teacherNav } from "@/lib/nav";
+import { adminNav, teacherNav } from "@/lib/nav";
 import { StatStrip, GradeBadge, SectionTitle, Empty } from "@/components/ui";
 import { GRADE_LABEL } from "@/lib/standard";
 import { radarFromResults } from "@/lib/insight";
@@ -19,24 +19,38 @@ export default async function TeacherHome({
 }) {
   const sp = await searchParams;
   const session = await requireTeacherPage();
+  const isAdmin = session.role === "ADMIN";
 
-  // 一次拿班级 + 学生数 + 最新批次
-  const classes = await prisma.classGroup.findMany({
-    where: { teacherId: session.uid, status: "ACTIVE" },
-    orderBy: { createdAt: "asc" },
-    select: {
-      id: true,
-      name: true,
-      schoolYear: true,
-      _count: { select: { students: true } },
-      batches: {
-        where: { status: "ACTIVE" },
-        orderBy: { testDate: "desc" },
-        take: 1,
-        select: { id: true, name: true, testDate: true },
+  // ADMIN 看全部班级；TEACHER 仍只看本人班级
+  const [classes, teachers] = await Promise.all([
+    prisma.classGroup.findMany({
+      where: {
+        status: "ACTIVE",
+        ...(isAdmin ? {} : { teacherId: session.uid }),
       },
-    },
-  });
+      orderBy: { createdAt: "asc" },
+      select: {
+        id: true,
+        name: true,
+        schoolYear: true,
+        teacher: { select: { displayName: true } },
+        _count: { select: { students: true } },
+        batches: {
+          where: { status: "ACTIVE" },
+          orderBy: { testDate: "desc" },
+          take: 1,
+          select: { id: true, name: true, testDate: true },
+        },
+      },
+    }),
+    isAdmin
+      ? prisma.user.findMany({
+          where: { role: "TEACHER", status: "ACTIVE" },
+          orderBy: { displayName: "asc" },
+          select: { id: true, displayName: true, loginName: true },
+        })
+      : Promise.resolve([] as Array<{ id: string; displayName: string; loginName: string }>),
+  ]);
 
   const classIds = classes.map((c) => c.id);
   const batchIds = classes.map((c) => c.batches[0]?.id).filter((x): x is string => !!x);
@@ -132,6 +146,7 @@ export default async function TeacherHome({
       id: c.id,
       name: c.name,
       schoolYear: c.schoolYear,
+      teacherName: c.teacher.displayName,
       gradeLabel: g ? GRADE_LABEL[g] : "—",
       studentCount: c._count.students,
       batchName: batch?.name ?? null,
@@ -163,6 +178,7 @@ export default async function TeacherHome({
     year: "学年格式应为 2026-2027。",
     toolong: "名称过长（上限 40 字）。",
     name: "班级名称不能为空。",
+    teacher: "请选择一名有效的在职教师作为负责教师。",
   };
   const createError = sp.e ? CREATE_ERRORS[sp.e] ?? null : null;
 
@@ -180,16 +196,22 @@ export default async function TeacherHome({
 
   return (
     <AppShell
-      role="TEACHER"
+      role={session.role}
       userName={session.name}
-      subtitle={`共 ${cards.length} 个班级`}
-      nav={teacherNav()}
-      actions={<NewClassDialog action={createClass} error={createError} />}
+      subtitle={isAdmin ? `教学工作台 · 全校共 ${cards.length} 个班级` : `共 ${cards.length} 个班级`}
+      nav={isAdmin ? adminNav : teacherNav()}
+      actions={
+        <NewClassDialog
+          action={createClass}
+          error={createError}
+          teachers={isAdmin ? teachers : undefined}
+        />
+      }
     >
       <StatStrip
         className="mb-6"
         items={[
-          { label: "我的班级", value: cards.length, unit: "个" },
+          { label: isAdmin ? "全部班级" : "我的班级", value: cards.length, unit: "个" },
           { label: "学生总数", value: totalStudents, unit: "人" },
           { label: "已测人次", value: totalTested, unit: "人", hint: "最新批次" },
           {
@@ -362,6 +384,7 @@ export default async function TeacherHome({
                     </form>
                     <p className="mt-1 px-1.5 text-[11px] text-sub">
                       {c.gradeLabel} · {c.schoolYear} 学年 · {c.studentCount} 人
+                      {isAdmin ? ` · 负责教师：${c.teacherName}` : ""}
                     </p>
                   </div>
                   {c.grade && <GradeBadge grade={c.grade} />}

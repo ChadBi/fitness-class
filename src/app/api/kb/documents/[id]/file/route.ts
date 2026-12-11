@@ -1,6 +1,6 @@
 /**
  * 受鉴权保护的知识库源文件流读取/下载接口：
- *  - 严格校验角色可见范围（ADMIN 仅限 PUBLIC；TEACHER 可读 PUBLIC + 自有私有；STUDENT 仅限本班已授权）
+ *  - 严格校验角色可见范围（ADMIN 全部文档；TEACHER 可读 PUBLIC + 自有私有；STUDENT 仅限本班已授权）
  *  - ?download=1 返回 attachment 下载头；默认 inline 供 PDF iframe 内联预览
  */
 import fs from "node:fs/promises";

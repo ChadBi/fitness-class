@@ -46,7 +46,10 @@ async function loadOwned(id: string) {
   const session = await requireExamTeacher();
   if (!isMaterialId(id)) return null;
   const material = await prisma.kbDocument.findFirst({
-    where: { id, ownerId: session.uid, scope: "TEACHER_PRIVATE" },
+    where:
+      session.role === "ADMIN"
+        ? { id }
+        : { id, ownerId: session.uid, scope: "TEACHER_PRIVATE" },
     select: {
       id: true,
       fileName: true,

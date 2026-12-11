@@ -32,12 +32,17 @@ export async function POST(req: Request, ctx: Ctx) {
       return jsonBadRequest(`单次出题数量需在 1–${MAX_QUESTIONS_PER_GENERATION} 之间`);
     }
 
-    const job = await createGenerationJob(id, session.uid, {
-      typeCounts: parsed.data.typeCounts,
-      difficulty: parsed.data.difficulty,
-      ...(parsed.data.topic ? { topic: parsed.data.topic } : {}),
-      ...(parsed.data.customPrompt ? { customPrompt: parsed.data.customPrompt } : {}),
-    });
+    const job = await createGenerationJob(
+      id,
+      session.uid,
+      {
+        typeCounts: parsed.data.typeCounts,
+        difficulty: parsed.data.difficulty,
+        ...(parsed.data.topic ? { topic: parsed.data.topic } : {}),
+        ...(parsed.data.customPrompt ? { customPrompt: parsed.data.customPrompt } : {}),
+      },
+      session.role === "ADMIN"
+    );
     return NextResponse.json({ ok: true, job });
   } catch (err) {
     return jsonError(err);
@@ -49,7 +54,11 @@ export async function GET(_req: Request, ctx: Ctx) {
     const { id } = await ctx.params;
     const loaded = await loadOwnedBank(id);
     if (!loaded) return NextResponse.json({ ok: false, error: "题库不存在" }, { status: 404 });
-    const jobs = await listActiveJobs(id, loaded.session.uid);
+    const jobs = await listActiveJobs(
+      id,
+      loaded.session.uid,
+      loaded.session.role === "ADMIN"
+    );
     return NextResponse.json({ ok: true, jobs });
   } catch (err) {
     return jsonError(err);

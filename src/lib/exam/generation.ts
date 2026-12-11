@@ -71,12 +71,18 @@ function view(job: {
   };
 }
 
-async function loadMaterials(teacherId: string, ids: string[]): Promise<MaterialSource[]> {
+async function loadMaterials(
+  teacherId: string,
+  ids: string[],
+  allOwners = false
+): Promise<MaterialSource[]> {
   const rows = await prisma.kbDocument.findMany({
     where: {
       id: { in: ids },
       status: "PARSED",
-      OR: [{ ownerId: teacherId, scope: "TEACHER_PRIVATE" }, { scope: "PUBLIC" }],
+      ...(allOwners
+        ? {}
+        : { OR: [{ ownerId: teacherId, scope: "TEACHER_PRIVATE" as const }, { scope: "PUBLIC" as const }] }),
     },
     select: { id: true, fileName: true, textContent: true },
   });
@@ -110,12 +116,19 @@ function scaleCounts(counts: TypeCounts, gap: number): TypeCounts {
 export async function createGenerationJob(
   bankId: string,
   teacherId: string,
-  input: GenerationInput
+  input: GenerationInput,
+  allOwners = false
 ): Promise<JobView> {
   const links = await prisma.questionBankMaterial.findMany({
     where: {
       bankId,
-      material: { OR: [{ ownerId: teacherId, scope: "TEACHER_PRIVATE" }, { scope: "PUBLIC" }] },
+      ...(allOwners
+        ? {}
+        : {
+            material: {
+              OR: [{ ownerId: teacherId, scope: "TEACHER_PRIVATE" as const }, { scope: "PUBLIC" as const }],
+            },
+          }),
     },
     select: { materialId: true },
     orderBy: { createdAt: "asc" },
@@ -123,7 +136,7 @@ export async function createGenerationJob(
   const materialIds = links.map((l) => l.materialId);
   if (materialIds.length === 0) throw new Error("请先在题库里关联至少一份已解析的资料");
 
-  const materials = await loadMaterials(teacherId, materialIds);
+  const materials = await loadMaterials(teacherId, materialIds, allOwners);
   if (materials.length === 0) throw new Error("关联资料都不可用，请检查解析状态");
 
   const total = totalQuestions(input.typeCounts);
@@ -156,9 +169,18 @@ export async function createGenerationJob(
 }
 
 /** 执行一批；返回最新状态。同一 job 的并发调用会被进程内锁挡住 */
-export async function runGenerationStep(jobId: string, teacherId: string, bankId?: string): Promise<JobView> {
+export async function runGenerationStep(
+  jobId: string,
+  teacherId: string,
+  bankId?: string,
+  allOwners = false
+): Promise<JobView> {
   const job = await prisma.generationJob.findFirst({
-    where: { id: jobId, teacherId, ...(bankId ? { bankId } : {}) },
+    where: {
+      id: jobId,
+      ...(allOwners ? {} : { teacherId }),
+      ...(bankId ? { bankId } : {}),
+    },
   });
   if (!job) throw new Error("出题任务不存在");
   if (job.status === "DONE" || job.status === "FAILED") return view(job);
@@ -180,7 +202,7 @@ export async function runGenerationStep(jobId: string, teacherId: string, bankId
       }
       const gap = job.total - job.created;
       if (gap > 0 && params.round < 2) {
-        const materials = await loadMaterials(teacherId, params.materialIds);
+        const materials = await loadMaterials(teacherId, params.materialIds, allOwners);
         const round = params.round + 1;
         const extra = computeBatchSpecs(materials, scaleCounts(params.typeCounts, gap), round);
         if (extra.length > 0) {
@@ -291,9 +313,17 @@ export async function runGenerationStep(jobId: string, teacherId: string, bankId
 }
 
 /** 列出该题库未完成的任务，供页面刷新后接着推进 */
-export async function listActiveJobs(bankId: string, teacherId: string): Promise<JobView[]> {
+export async function listActiveJobs(
+  bankId: string,
+  teacherId: string,
+  allOwners = false
+): Promise<JobView[]> {
   const jobs = await prisma.generationJob.findMany({
-    where: { bankId, teacherId, status: { in: ["PENDING", "RUNNING"] } },
+    where: {
+      bankId,
+      ...(allOwners ? {} : { teacherId }),
+      status: { in: ["PENDING", "RUNNING"] },
+    },
     orderBy: { createdAt: "desc" },
     take: 5,
   });

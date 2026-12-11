@@ -4,7 +4,7 @@ import { RoutineActions } from "@/components/aerobics/routine-actions";
 import { Empty, SectionTitle, StatStrip } from "@/components/ui";
 import { requireTeacherPage } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db";
-import { teacherNav } from "@/lib/nav";
+import { adminNav, teacherNav } from "@/lib/nav";
 import { EXPERIMENTAL_NOTICE } from "@/lib/pose/config";
 import { experimentalBand } from "@/lib/pose/scoring-config";
 
@@ -30,7 +30,8 @@ function fmtDuration(ms: number): string {
 export default async function TeacherAerobicsPage() {
   const session = await requireTeacherPage();
 
-  const scope = { student: { class: { teacherId: session.uid } } };
+  const isAdmin = session.role === "ADMIN";
+  const scope = isAdmin ? {} : { student: { class: { teacherId: session.uid } } };
 
   const [routines, sessions, agg] = await Promise.all([
     prisma.aerobicRoutine.findMany({
@@ -43,6 +44,7 @@ export default async function TeacherAerobicsPage() {
         sampleFps: true,
         segments: true,
         createdAt: true,
+        createdById: true,
         videoPath: true,
         _count: { select: { sessions: true } },
       },
@@ -73,10 +75,10 @@ export default async function TeacherAerobicsPage() {
 
   return (
     <AppShell
-      role="TEACHER"
+      role={session.role}
       userName={session.name}
-      subtitle="健美操训练管理"
-      nav={teacherNav()}
+      subtitle={isAdmin ? "健美操训练管理 · 全校" : "健美操训练管理"}
+      nav={isAdmin ? adminNav : teacherNav()}
       actions={
         <Link href="/teacher/aerobics/record" className="btn-primary">
           录制新套路
@@ -173,7 +175,11 @@ export default async function TeacherAerobicsPage() {
                     <td className="td num">{r._count.sessions}</td>
                     <td className="td num text-sub">{fmtDate(r.createdAt)}</td>
                     <td className="td text-right">
-                      <RoutineActions routineId={r.id} name={r.name} />
+                      <RoutineActions
+                        routineId={r.id}
+                        name={r.name}
+                        canArchive={isAdmin || r.createdById === session.uid}
+                      />
                     </td>
                   </tr>
                 );
@@ -184,7 +190,10 @@ export default async function TeacherAerobicsPage() {
         </div>
       )}
 
-      <SectionTitle title="学生训练记录" desc="最近 20 次，仅包含我带的班级" />
+      <SectionTitle
+        title="学生训练记录"
+        desc={isAdmin ? "最近 20 次，包含全校班级" : "最近 20 次，仅包含我带的班级"}
+      />
 
       {sessions.length === 0 ? (
         <Empty title="还没有学生训练" desc="学生完成训练后，记录会出现在这里。" />

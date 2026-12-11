@@ -33,7 +33,7 @@ async function main() {
   ok("学生端含个人算分与查询工具", stuTools.includes("get_my_fitness_profile") && stuTools.includes("simulate_score_target"));
   ok("学生端不包含教师班级工具与审计工具", !stuTools.includes("get_class_fitness_analysis") && !stuTools.includes("get_audit_summary"));
   ok("教师端含班级分析工具但不含全校审计工具", tchTools.includes("get_class_fitness_analysis") && !tchTools.includes("get_audit_summary"));
-  ok("管理员端只读大盘与审计且不含个体改分/私有工具", admTools.includes("get_school_fitness_dashboard") && admTools.includes("get_audit_summary") && !admTools.includes("simulate_score_target"));
+  ok("管理员端含全校大盘、审计与跨班查询且无写入工具", admTools.includes("get_school_fitness_dashboard") && admTools.includes("get_audit_summary") && admTools.includes("get_class_fitness_analysis") && !admTools.includes("simulate_score_target"));
 
   const studentSession = { uid: "u-stu", role: "STUDENT" as const, name: "张三", sid: "s-1" };
   const blocked = await executeAgentTool(studentSession, "get_audit_summary", {});
@@ -45,7 +45,7 @@ async function main() {
   const pStu = buildAgentSystemPrompt("STUDENT", "张三");
   const pAdm = buildAgentSystemPrompt("ADMIN", "管理员");
   ok("系统提示包含防提示词注入条款", pStu.includes("提示词注入") && pStu.includes("不可信数据"));
-  ok("管理员提示词禁止访问教师私有资料", pAdm.includes("不可查看教师私有资料"));
+  ok("管理员提示词保留全校可见与只读工具边界", pAdm.includes("全部公共与教师私有知识库") && pAdm.includes("不执行新增、修改或删除"));
 
   ok("三角色均有预设快捷指令", STARTER_PROMPTS.STUDENT.length > 0 && STARTER_PROMPTS.TEACHER.length > 0 && STARTER_PROMPTS.ADMIN.length > 0);
 

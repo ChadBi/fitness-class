@@ -46,7 +46,14 @@ export async function POST(req: Request, ctx: Ctx) {
       const own = await prisma.kbDocument.findFirst({
         where: {
           id: materialId,
-          OR: [{ ownerId: session.uid, scope: "TEACHER_PRIVATE" }, { scope: "PUBLIC" }],
+          ...(session.role === "ADMIN"
+            ? {}
+            : {
+                OR: [
+                  { ownerId: session.uid, scope: "TEACHER_PRIVATE" as const },
+                  { scope: "PUBLIC" as const },
+                ],
+              }),
         },
         select: { id: true },
       });

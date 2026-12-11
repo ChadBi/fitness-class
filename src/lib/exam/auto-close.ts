@@ -31,9 +31,9 @@ async function closeMatching(where: Prisma.ExamWhereInput): Promise<number> {
   return closed;
 }
 
-/** 教师工作台：收自己名下所有到期考试 */
-export async function autoCloseExpiredExams(teacherId: string): Promise<number> {
-  return closeMatching({ class: { teacherId } });
+/** 教师工作台：默认收本人班级到期考试；ADMIN 可扫描全校。 */
+export async function autoCloseExpiredExams(teacherId: string, allClasses = false): Promise<number> {
+  return closeMatching(allClasses ? {} : { class: { teacherId } });
 }
 
 /** 学生端：收本班到期考试，保证成绩与报告不会因为教师没上线而卡住 */

@@ -28,6 +28,8 @@ export interface KbDocView {
   canRetry: boolean;
   linkedBanks: number;
   grantedClassIds: string[];
+  /** ADMIN 跨教师管理时展示文档归属 */
+  ownerName?: string | null;
   createdAtLabel: string;
 }
 
@@ -242,13 +244,13 @@ export function KbManager({
       <div className="card flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
         <div className="space-y-0.5">
           <p className="text-[12.5px] font-semibold text-ink">
-            {role === "ADMIN" ? "公共知识库（全校共享 · 管理员维护）" : "我的知识库（与随堂出题、AI 助手共享）"}
+            {role === "ADMIN" ? "全部知识库文档（公共 + 教师私有）" : "我的知识库（与随堂出题、AI 助手共享）"}
           </p>
           <p className="text-[11px] text-sub">
             {embeddingEnabled
               ? `向量检索已启用（${embeddingModel} · 1024 维 + 关键词混合召回）`
               : "未配置 EMBEDDING_API_KEY，当前使用关键词检索模式"}
-            {role === "ADMIN" ? " · 管理员仅管理公共文档，不访问教师私有资料" : ""}
+            {role === "ADMIN" ? " · 可跨教师查看、维护全部文档并配置班级授权" : ""}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -298,7 +300,7 @@ export function KbManager({
           <section className="card overflow-hidden">
             <div className="border-b border-line px-5 py-3">
               <h2 className="display text-[14px] text-ink">
-                {role === "ADMIN" ? `公共知识库文档（${visibleOwn.length}）` : `我的私有文档（${visibleOwn.length}）`}
+                {role === "ADMIN" ? `全部文档（${visibleOwn.length}）` : `我的私有文档（${visibleOwn.length}）`}
               </h2>
               <p className="mt-0.5 text-[11px] text-sub">
                 支持 PDF / DOCX / XLSX / CSV / TXT / MD，保留源文件供在线预览与下载，并自动切块向量化。
@@ -328,7 +330,8 @@ export function KbManager({
                           ? "索引失败"
                           : "待索引"}
                         {d.linkedBanks > 0 ? ` · 关联 ${d.linkedBanks} 个题库` : ""}
-                        {role === "TEACHER" && d.grantedClassIds.length > 0
+                        {role === "ADMIN" && d.ownerName ? ` · 上传人：${d.ownerName}` : ""}
+                        {d.scope === "TEACHER_PRIVATE" && d.grantedClassIds.length > 0
                           ? ` · 已授权 ${d.grantedClassIds.length} 个班`
                           : ""}
                         {" · "}
@@ -345,7 +348,7 @@ export function KbManager({
                       >
                         预览
                       </button>
-                      {role === "TEACHER" && d.status === "PARSED" && classes.length > 0 && (
+                      {d.scope === "TEACHER_PRIVATE" && d.status === "PARSED" && classes.length > 0 && (
                         <button
                           type="button"
                           className="btn btn-ghost"

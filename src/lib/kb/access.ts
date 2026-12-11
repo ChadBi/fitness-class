@@ -1,11 +1,12 @@
 /**
  * 知识库文档管理权限收口：
- *  - ADMIN：仅可管理 PUBLIC 公共库（绝对不可看或改教师私有文档）
+ *  - ADMIN：可管理全部 PUBLIC + TEACHER_PRIVATE 文档
  *  - TEACHER：仅可管理自己名下的 TEACHER_PRIVATE 文档
  *  - STUDENT：不可管理任何知识库文档
  */
 import { assertUser, ForbiddenError } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db";
+import type { Prisma } from "@prisma/client";
 
 export async function requireKbManager() {
   const session = await assertUser();
@@ -20,7 +21,7 @@ export async function loadManageableDoc(id: string) {
   const doc = await prisma.kbDocument.findFirst({
     where:
       session.role === "ADMIN"
-        ? { id, scope: "PUBLIC" }
+        ? { id }
         : { id, scope: "TEACHER_PRIVATE", ownerId: session.uid },
     select: {
       id: true,
@@ -38,16 +39,16 @@ export async function loadManageableDoc(id: string) {
 
 /**
  * 知识库文档读取与预览权限收口：
- *  - ADMIN：仅可读 PUBLIC 公共库（绝不可读教师私有文档）
+ *  - ADMIN：可读全部 PUBLIC + TEACHER_PRIVATE
  *  - TEACHER：可读 PUBLIC + 本人名下 TEACHER_PRIVATE
  *  - STUDENT：仅可读已解析的 PUBLIC + 本班已授权 TEACHER_PRIVATE
  */
 export async function loadReadableDoc(id: string) {
   const session = await assertUser();
 
-  let where: Record<string, unknown>;
+  let where: Prisma.KbDocumentWhereInput;
   if (session.role === "ADMIN") {
-    where = { id, scope: "PUBLIC" };
+    where = { id };
   } else if (session.role === "TEACHER") {
     where = {
       id,

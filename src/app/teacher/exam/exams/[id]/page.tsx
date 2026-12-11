@@ -1,6 +1,6 @@
 /**
  * 教师端考试结果：分数分布、逐题正确率、学生成绩。
- * 只读本班数据（class.teacherId 校验），ADMIN 走只读页时不复用这里。
+ * TEACHER 仅可读本班数据（class.teacherId 校验）；ADMIN 可跨教师查看。
  */
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -10,7 +10,7 @@ import { requireTeacherPage } from "@/lib/auth/guards";
 import { questionSnapshotSchema } from "@/lib/exam/types";
 import { examWindow, WINDOW_LABEL } from "@/lib/exam/window";
 import { prisma } from "@/lib/db";
-import { teacherNav } from "@/lib/nav";
+import { adminNav, teacherNav } from "@/lib/nav";
 
 export const dynamic = "force-dynamic";
 
@@ -33,7 +33,10 @@ export default async function ExamResultPage({ params }: { params: Promise<{ id:
   const session = await requireTeacherPage();
 
   const exam = await prisma.exam.findFirst({
-    where: { id, class: { teacherId: session.uid } },
+    where: {
+      id,
+      ...(session.role === "ADMIN" ? {} : { class: { teacherId: session.uid } }),
+    },
     select: {
       id: true,
       title: true,
@@ -103,7 +106,12 @@ export default async function ExamResultPage({ params }: { params: Promise<{ id:
   });
 
   return (
-    <AppShell role="TEACHER" userName={session.name} subtitle={`考试结果 · ${exam.title}`} nav={teacherNav()}>
+    <AppShell
+      role={session.role}
+      userName={session.name}
+      subtitle={`考试结果 · ${exam.title}`}
+      nav={session.role === "ADMIN" ? adminNav : teacherNav()}
+    >
       <div className="w-full space-y-5">
         <Link href="/teacher/exam/exams" className="text-[11.5px] font-semibold text-brand">
           ← 返回考试列表

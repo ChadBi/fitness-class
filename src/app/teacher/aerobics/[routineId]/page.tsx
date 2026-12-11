@@ -7,7 +7,7 @@ import type { RoutineVideo } from "@/components/aerobics/reference-player";
 import { Empty, SectionTitle, StatStrip } from "@/components/ui";
 import { requireTeacherPage } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db";
-import { teacherNav } from "@/lib/nav";
+import { adminNav, teacherNav } from "@/lib/nav";
 import { EXPERIMENTAL_NOTICE } from "@/lib/pose/config";
 import { experimentalBand } from "@/lib/pose/scoring-config";
 import { formatClock } from "@/lib/pose/live";
@@ -71,8 +71,12 @@ export default async function RoutineDetailPage({
 
   if (!routine) notFound();
 
+  const isAdmin = session.role === "ADMIN";
   const sessions = await prisma.aerobicSession.findMany({
-    where: { routineId, student: { class: { teacherId: session.uid } } },
+    where: {
+      routineId,
+      ...(isAdmin ? {} : { student: { class: { teacherId: session.uid } } }),
+    },
     orderBy: { createdAt: "desc" },
     take: 30,
     select: {
@@ -108,15 +112,15 @@ export default async function RoutineDetailPage({
         }
       : null;
   const fps = Math.round(routine.sampleFps);
-  // 接口只允许创建者 / 管理员删视频；本页只有教师能进，所以只给创建者显示按钮，其他教师点了也是 403
-  const canManageVideo = routine.createdById === session.uid;
+  // 接口只允许创建者 / 管理员删视频；非创建者教师不显示操作按钮
+  const canManageVideo = isAdmin || routine.createdById === session.uid;
 
   return (
     <AppShell
-      role="TEACHER"
+      role={session.role}
       userName={session.name}
       subtitle={routine.name}
-      nav={teacherNav()}
+      nav={isAdmin ? adminNav : teacherNav()}
     >
       <div className="mb-4 flex items-center gap-2 text-[12px] text-sub">
         <Link href="/teacher/aerobics" className="hover:text-ink">
@@ -279,7 +283,11 @@ export default async function RoutineDetailPage({
 
       <SectionTitle
         title="训练记录"
-        desc={`该套路下我带的班级，最近 ${sessions.length} 条`}
+        desc={
+          isAdmin
+            ? `该套路下全校班级，最近 ${sessions.length} 条`
+            : `该套路下我带的班级，最近 ${sessions.length} 条`
+        }
       />
 
       {sessions.length === 0 ? (

@@ -5,18 +5,9 @@
  * 会临时写入开发库并在 finally 里全部删除；只在有演示数据的库里跑。
  * 用法: npm run test:exam:e2e
  */
-import fs from "node:fs";
+import { loadTestEnv } from "./lib/load-env";
 
-const NL = String.fromCharCode(10);
-for (const line of fs.readFileSync(".env", "utf8").split(NL)) {
-  const t = line.trim();
-  if (!t || t.startsWith("#")) continue;
-  const eq = t.indexOf("=");
-  if (eq < 1) continue;
-  const key = t.slice(0, eq).trim();
-  const value = t.slice(eq + 1).trim().replace(/^["']|["']$/g, "");
-  if (key && !process.env[key]) process.env[key] = value;
-}
+loadTestEnv();
 
 function assert(cond: unknown, msg: string) {
   if (!cond) throw new Error("FAIL: " + msg);

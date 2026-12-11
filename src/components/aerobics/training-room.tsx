@@ -19,6 +19,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import { FlipHorizontal } from "@phosphor-icons/react/dist/csr/FlipHorizontal";
 import { Pause } from "@phosphor-icons/react/dist/csr/Pause";
 import { Play } from "@phosphor-icons/react/dist/csr/Play";
@@ -457,9 +458,9 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
           <button type="button" className="btn-primary" onClick={reset}>
             再练一次
           </button>
-          <a className="btn-ghost" href="/me/aerobics">
+          <Link className="btn-ghost" href="/me/aerobics">
             返回列表
-          </a>
+          </Link>
         </div>
       </div>
     );
@@ -485,9 +486,9 @@ export function TrainingRoom({ routine, history = [] }: TrainingRoomProps) {
       {/* 手机窄屏时控件换行到第二行，不挤压「返回」按钮 */}
       <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex flex-wrap items-start justify-between gap-x-2 gap-y-1.5 bg-gradient-to-b from-black/55 to-transparent p-3 pb-6">
         <div className="pointer-events-auto flex min-w-0 shrink-0 items-center gap-2">
-          <a href="/me/aerobics" className={stageBtnGhost}>
+          <Link href="/me/aerobics" className={stageBtnGhost}>
             ← 返回
-          </a>
+          </Link>
           <span className="hidden max-w-[32vw] truncate rounded-full border border-white/10 bg-black/45 px-3 py-1 text-[12px] font-semibold text-white/90 backdrop-blur-md sm:inline-block">
             {routine.name}
           </span>

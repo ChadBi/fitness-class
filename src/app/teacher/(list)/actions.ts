@@ -9,13 +9,14 @@ import { logAudit } from "@/lib/audit";
 /**
  * 班级管理（P0）
  *
- * 只允许教师操作自己名下的班级；删除前必须确认班内没有任何学生和批次，
+ * TEACHER 只能操作自己名下的班级；ADMIN 可跨教师管理全部班级，并在新建时
+ * 指定一名有效在职 TEACHER 作为负责教师。删除前必须确认班内没有学生和批次，
  * 避免误删带走整班成绩（成绩是 onDelete: Cascade，删了就没了）。
  */
 
-async function currentTeacher() {
+async function currentManager() {
   const session = await requireUserPage();
-  if (session.role !== "TEACHER") redirect("/403");
+  if (session.role !== "TEACHER" && session.role !== "ADMIN") redirect("/403");
   return session;
 }
 
@@ -24,22 +25,34 @@ function back(q: Record<string, string>): never {
 }
 
 export async function createClass(formData: FormData) {
-  const session = await currentTeacher();
+  const session = await currentManager();
   const name = String(formData.get("name") ?? "").trim();
   const schoolYear = String(formData.get("schoolYear") ?? "").trim();
+  const requestedTeacherId = String(formData.get("teacherId") ?? "").trim();
 
   if (!name) back({ e: "name" });
   if (name.length > 40) back({ e: "toolong" });
   if (!/^\d{4}-\d{4}$/.test(schoolYear)) back({ e: "year" });
 
+  let teacherId = session.uid;
+  if (session.role === "ADMIN") {
+    if (!requestedTeacherId) back({ e: "teacher" });
+    const teacher = await prisma.user.findFirst({
+      where: { id: requestedTeacherId, role: "TEACHER", status: "ACTIVE" },
+      select: { id: true },
+    });
+    if (!teacher) back({ e: "teacher" });
+    teacherId = teacher.id;
+  }
+
   const dup = await prisma.classGroup.findFirst({
-    where: { teacherId: session.uid, name, schoolYear },
+    where: { teacherId, name, schoolYear },
     select: { id: true },
   });
   if (dup) back({ e: "dup" });
 
   const created = await prisma.classGroup.create({
-    data: { name, schoolYear, teacherId: session.uid },
+    data: { name, schoolYear, teacherId },
   });
   await logAudit({
     actorId: session.uid, actorName: session.name, actorRole: session.role,
@@ -51,12 +64,15 @@ export async function createClass(formData: FormData) {
 }
 
 export async function deleteClass(formData: FormData) {
-  const session = await currentTeacher();
+  const session = await currentManager();
   const id = String(formData.get("id") ?? "");
   if (!id) back({ e: "id" });
 
   const cls = await prisma.classGroup.findFirst({
-    where: { id, teacherId: session.uid },
+    where: {
+      id,
+      ...(session.role === "ADMIN" ? {} : { teacherId: session.uid }),
+    },
     select: { id: true, _count: { select: { students: true, batches: true } } },
   });
   if (!cls) back({ e: "notfound" });
@@ -80,21 +96,24 @@ export async function deleteClass(formData: FormData) {
 }
 
 export async function renameClass(formData: FormData) {
-  const session = await currentTeacher();
+  const session = await currentManager();
   const id = String(formData.get("id") ?? "");
   const name = String(formData.get("name") ?? "").trim();
   if (!name) back({ e: "name" });
   if (name.length > 40) back({ e: "toolong" });
 
   const cls = await prisma.classGroup.findFirst({
-    where: { id, teacherId: session.uid },
-    select: { name: true, schoolYear: true },
+    where: {
+      id,
+      ...(session.role === "ADMIN" ? {} : { teacherId: session.uid }),
+    },
+    select: { name: true, schoolYear: true, teacherId: true },
   });
   if (!cls) back({ e: "notfound" });
   if (cls.name === name) back({ ok: "renamed" });
 
   const dup = await prisma.classGroup.findFirst({
-    where: { teacherId: session.uid, name, schoolYear: cls.schoolYear, NOT: { id } },
+    where: { teacherId: cls.teacherId, name, schoolYear: cls.schoolYear, NOT: { id } },
     select: { id: true },
   });
   if (dup) back({ e: "dup" });

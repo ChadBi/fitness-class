@@ -18,7 +18,10 @@ const patchSchema = z.object({ action: z.enum(["publish", "close"]) });
 async function loadOwnedExam(id: string) {
   const session = await requireExamTeacher();
   const exam = await prisma.exam.findFirst({
-    where: { id, class: { teacherId: session.uid } },
+    where: {
+      id,
+      ...(session.role === "ADMIN" ? {} : { class: { teacherId: session.uid } }),
+    },
     select: {
       id: true,
       title: true,

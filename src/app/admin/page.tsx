@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { prisma } from "@/lib/db";
 import { requireAdminPage } from "@/lib/auth/guards";
 import { AppShell } from "@/components/app-shell";
@@ -63,7 +64,13 @@ export default async function AdminHome() {
   });
 
   return (
-    <AppShell role="ADMIN" userName={session.name} subtitle="只读视图 · 不修改教学数据" nav={adminNav}>
+    <AppShell
+      role="ADMIN"
+      userName={session.name}
+      subtitle="全校教学数据 · 可进入教学工作台维护"
+      nav={adminNav}
+      actions={<Link href="/teacher" className="btn-primary py-1.5 text-[12px]">进入教学工作台</Link>}
+    >
       <StatStrip
         className="mb-6"
         items={[
@@ -76,7 +83,7 @@ export default async function AdminHome() {
 
       <SectionTitle
         title="全部班级"
-        desc="管理员可查看全部班级，但不能修改成绩与名单"
+        desc="可查看全部班级；进入教学工作台后可维护成绩、名单、批次与考试数据"
         action={
           rows.length > 0 ? (
             <span className="tag border-line bg-well text-sub">
@@ -107,7 +114,11 @@ export default async function AdminHome() {
               <tbody className="[&>tr:nth-child(even):not(:hover)>td]:bg-well/40">
                 {rows.map((c) => (
                   <tr key={c.id}>
-                    <td className="td font-semibold text-ink">{c.name}</td>
+                    <td className="td font-semibold text-ink">
+                      <Link href={`/teacher/${c.id}`} className="hover:text-brand hover:underline">
+                        {c.name}
+                      </Link>
+                    </td>
                     <td className="td text-body">{c.teacher.displayName}</td>
                     <td className="td tabular text-right">{c._count.students}</td>
                     <td className="td tabular text-right">
@@ -138,11 +149,11 @@ export default async function AdminHome() {
           <ShieldCheck size={15} weight="bold" aria-hidden="true" />
         </span>
         <div>
-          <p className="text-[12.5px] font-semibold text-ink">管理员权限说明</p>
+          <p className="text-[12.5px] font-semibold text-ink">超级管理员权限说明</p>
           <p className="mt-1 max-w-[68ch] text-[11.5px] leading-relaxed text-sub">
-            管理员负责教师账号与系统参数，<b className="text-ink">不参与教学数据录入</b>。
-            这样一旦出现分数争议，可以按账号权限界定来源。
-            所有改分、动名单、动批次的操作都会记入<b className="text-ink">操作审计</b>，可在左侧「操作审计」页按时间追溯。
+            管理员除教师账号与系统参数外，还可通过<b className="text-ink">教学工作台</b>跨教师、跨班级查看和维护教学数据；
+            普通教师仍只能访问本人班级、题库与私有资料。
+            所有改分、动名单、动批次及考试管理操作都会记入<b className="text-ink">操作审计</b>，可在「操作审计」页按时间追溯。
           </p>
         </div>
       </div>

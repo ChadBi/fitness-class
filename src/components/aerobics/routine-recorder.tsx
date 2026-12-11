@@ -16,6 +16,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 import { POSE_RECORD_FPS } from "@/lib/pose/config";
 import {
   mimeLabel,
@@ -604,9 +605,9 @@ export function RoutineRecorder() {
   const topBar = (
     <div className="pointer-events-none absolute inset-x-0 top-0 z-30 flex items-start justify-between gap-2 p-3">
       <div className="pointer-events-auto flex min-w-0 items-center gap-2">
-        <a href="/teacher/aerobics" className={stageBtnGhost}>
+        <Link href="/teacher/aerobics" className={stageBtnGhost}>
           ← 返回
-        </a>
+        </Link>
         <span className="truncate rounded-full border border-white/10 bg-black/45 px-3 py-1 text-[12px] font-semibold text-white/90 backdrop-blur-md">
           录制标准动作
         </span>

@@ -2,7 +2,7 @@
  * 共享知识库混合检索（pgvector 余弦相似度 + 关键词 ILIKE + RRF 融合）。
  *
  * 严格按角色隔离可见范围：
- *  - ADMIN：仅可检索 PUBLIC（绝不可读教师私有文档）
+ *  - ADMIN：可检索全部 PUBLIC + TEACHER_PRIVATE
  *  - TEACHER：可检索 PUBLIC + 本人名下 TEACHER_PRIVATE
  *  - STUDENT：可检索 PUBLIC + 本班已通过 KbClassGrant 授权的教师私有文档
  */
@@ -123,7 +123,7 @@ async function resolveScopeFilter(
       : Prisma.empty;
 
   if (session.role === "ADMIN") {
-    return Prisma.sql`d."status" = 'PARSED' AND d."scope" = 'PUBLIC' ${docFilter}`;
+    return Prisma.sql`d."status" = 'PARSED' ${docFilter}`;
   }
   if (session.role === "TEACHER") {
     return Prisma.sql`d."status" = 'PARSED' AND (d."scope" = 'PUBLIC' OR (d."scope" = 'TEACHER_PRIVATE' AND d."ownerId" = ${session.uid})) ${docFilter}`;

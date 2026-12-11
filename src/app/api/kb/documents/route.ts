@@ -1,12 +1,13 @@
 /**
  * 共享知识库文档：创建上传任务 / 按角色列出可见文档。
- *  - ADMIN：创建与管理 PUBLIC 公共库（绝不可看或改教师私有文档）
+ *  - ADMIN：上传 PUBLIC 文档，并可查看/管理全部 PUBLIC + TEACHER_PRIVATE 文档
  *  - TEACHER：创建与管理本人 TEACHER_PRIVATE 文档（可同时浏览 PUBLIC 公共库）
  *  - STUDENT：只读检索（PUBLIC + 本班授权文档）
  */
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
+import type { Prisma } from "@prisma/client";
 import { jsonBadRequest, jsonError } from "@/lib/api-error";
 import { assertUser } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db";
@@ -78,9 +79,9 @@ export async function GET() {
   try {
     const session = await assertUser();
 
-    let where: Record<string, unknown>;
+    let where: Prisma.KbDocumentWhereInput;
     if (session.role === "ADMIN") {
-      where = { scope: "PUBLIC" };
+      where = {};
     } else if (session.role === "TEACHER") {
       where = { OR: [{ scope: "PUBLIC" }, { scope: "TEACHER_PRIVATE", ownerId: session.uid }] };
     } else {

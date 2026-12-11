@@ -20,7 +20,7 @@
 **工作流约定**：
 1. 开发新需求或复杂修复前，从最新 `main` 切出短生命周期特性分支，完成后合并回 `main` 并清理已合并分支。
 2. 合并前必须同步 `main` 并通过离线测试与类型检查。
-3. 必须配置远程仓库（`origin`）并定期推送分支与 Tag，严禁代码历史长期只留在单机。
+3. 远程仓库：`origin = git@github.com:ChadBi/fitness-class.git`（公开仓库）。完成阶段性工作后及时推送 `main`、特性分支与 Tag，严禁代码历史长期只留在单机；不得把学生数据、备份或密钥推送到公开仓库。
 
 ---
 
@@ -88,8 +88,9 @@ fix bug
 | 类别 | 禁止入库内容 | 说明 |
 | --- | --- | --- |
 | 密钥与环境 | `.env`、`.env.production`、`.smoke.env` | 仅可提交占位模板 `.env.example` / `.env.production.example` |
-| 大体积资源 | `public/pose/`（约 48MB）、`media/` | 由 `npm run pose:assets` 生成或线上卷挂载 |
-| 备份文件 | `backups/`、`*.sql.gz*`、`*.tar.gz*` | 含真实学生数据与库快照 |
+| 大体积资源 | `public/pose/`（约 48MB）、`public/anatomy/`（约 35MB）、`media/` | 由资源脚本生成或线上卷挂载 |
+| 备份文件 | `backups/`、`*.sql`、`*.sql.gz*`、`*.dump`、数据库/媒体归档 | 含真实学生数据、库快照或内部资料；源码发布包也不得混入 |
+| AI 临时记录 | `.workbuddy-ai/memory/`、本地 Agent 会话/缓存 | `aiwork/` 中经整理的正式工作报告应当提交 |
 | 构建与依赖 | `node_modules/`、`.next/`、`tsconfig.tsbuildinfo` | 本地与镜像现场生成 |
 | 临时调试产物 | `*.log`、`.shots/`、`.tmp-cam/`、`scripts/.visual-*.png`、`scripts/.login-*.png` | 自动化验证产物 |
 
@@ -99,16 +100,16 @@ fix bug
 
 ### 代码提交前
 1. `npx tsc --noEmit`（零类型错误）
-2. `npm run verify`（国标 68 项 + 评分引擎 55 项）
-3. 改动对应模块时补跑专项测试：
-   - 健美操：`npm run test:pose`
-   - 考试/知识库：`npm run test:exam:all`
-   - 涉及数据库查询或写入：起库后跑 `npm run test:manage`、`test:save`、`test:import`、`test:exam:v2`、`test:exam:e2e`
-4. 生产构建确认：`npm run build`
+2. `npm run lint`（零 error；历史 warning 可记录后逐步清理）
+3. `npm run test:unit`（统一离线测试入口，数量以实际输出为准）
+4. 涉及数据库查询或写入：起库后跑 `npm run test:db`、`npm run test:schema`
+5. 生产构建确认：`npm run build`；发布候选版本直接执行 `npm run test:release`
+6. 按 `aiwork/README.md` 完成本次 AI 工作报告，并将未处理事项写入版本计划
 
 ### 含 Schema 变更时
 - 必须通过 `npx prisma migrate dev` 生成可重放的 SQL 迁移文件，禁止只改 `schema.prisma` 不生成迁移。
 - 迁移遵循前向兼容原则（新增列可空或带默认值），并在 `docs/` 记录变更与回滚步骤。
+- 若 diff 出现 `DROP INDEX "KbChunk_embedding_hnsw_idx"`，必须删除该语句；该 HNSW 索引由定制 SQL 维护。提交前运行 `npm run test:schema`。
 
 ---
 

@@ -3,7 +3,7 @@ import { adminNav } from "@/lib/nav";
 
 export default function Loading() {
   return (
-    <SkeletonShell role="ADMIN" nav={adminNav} subtitle="AI 管理助手（只读）">
+    <SkeletonShell role="ADMIN" nav={adminNav} subtitle="AI 管理与教研助手">
       <div className="grid gap-4 lg:grid-cols-4">
         <div className="card h-[480px] p-4">
           <Sk className="mb-3 h-5 w-24" />
