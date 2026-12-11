@@ -237,7 +237,7 @@ async function renderExcel() {
   const zip = await JSZip.loadAsync(raw);
   const fixedDate = new Date(`${data.updatedAt}T00:00:00.000Z`);
   for (const entry of Object.values(zip.files)) {
-    if (!entry.dir) entry.date = fixedDate;
+    entry.date = fixedDate;
   }
   const stable = await zip.generateAsync({
     type: "nodebuffer",
