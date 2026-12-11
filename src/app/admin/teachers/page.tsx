@@ -235,8 +235,8 @@ export default async function AdminTeachers({
               关于权限
             </p>
             <p className="mt-1 text-[11px] leading-relaxed text-sub">
-              管理员只负责账号与系统参数，<b className="text-ink">不参与教学数据录入</b>。
-              这样出现分数争议时可以明确界定修改来源。
+              管理员负责账号与系统参数，并可通过<b className="text-ink">教学工作台</b>跨班级维护教学数据。
+              普通教师仍只能管理本人班级；所有教学变更都会写入操作审计。
             </p>
             <Link
               href="/admin"

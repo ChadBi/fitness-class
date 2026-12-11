@@ -81,7 +81,10 @@ export default async function ClassOverview({
 
   // 其它班级：同一位教师名下，各取最新批次，最多 2 个，用于横向对比
   const siblingClasses = await prisma.classGroup.findMany({
-    where: { teacherId: session.uid, NOT: { id: classId } },
+    where: {
+      NOT: { id: classId },
+      ...(session.role === "ADMIN" ? {} : { teacherId: session.uid }),
+    },
     select: {
       id: true,
       name: true,

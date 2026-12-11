@@ -62,10 +62,23 @@ export async function DELETE(_req: Request, ctx: { params: Promise<{ id: string 
 
     const routine = await prisma.aerobicRoutine.findUnique({
       where: { id },
-      select: { id: true, name: true, status: true, _count: { select: { sessions: true } } },
+      select: {
+        id: true,
+        name: true,
+        status: true,
+        createdById: true,
+        _count: { select: { sessions: true } },
+      },
     });
     if (!routine) {
       return NextResponse.json({ ok: false, error: "套路不存在" }, { status: 404 });
+    }
+
+    if (session.role === "TEACHER" && routine.createdById !== session.uid) {
+      return NextResponse.json(
+        { ok: false, error: "只能停用本人录制的套路" },
+        { status: 403 }
+      );
     }
 
     if (routine.status === "ARCHIVED") {

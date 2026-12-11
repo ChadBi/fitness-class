@@ -11,7 +11,7 @@ import type { BreakdownRow } from "@/lib/items";
  * 供教师把成绩交给学校上报用。按「一人一行、一项一列」的宽表导出，
  * 原始成绩和算分结果都带上，方便对方核对。
  *
- * 权限：只有该班的任课教师能导出；管理员和学生一律 403。
+ * 权限：TEACHER 限该班任课教师；ADMIN 可跨班级导出；学生一律 403。
  */
 export async function GET(
   req: NextRequest,

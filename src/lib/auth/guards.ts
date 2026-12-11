@@ -12,6 +12,19 @@ export class ForbiddenError extends Error {
   }
 }
 
+/**
+ * 共享归属资源的统一写权限：
+ * ADMIN 可管理全部；TEACHER 只能管理本人创建/拥有的资源；STUDENT 不可写。
+ * 班级资源仍需另外调用 assertClassAccess。
+ */
+export function canManageOwnedResource(
+  session: SessionPayload,
+  ownerId: string
+): boolean {
+  if (session.role === "ADMIN") return true;
+  return session.role === "TEACHER" && ownerId === session.uid;
+}
+
 export class UnauthorizedError extends Error {
   status = 401 as const;
   constructor(msg = "未登录") {
@@ -63,16 +76,22 @@ export const requireAdminPage = cache(async (): Promise<SessionPayload> => {
   return s;
 });
 
-/** 教师页面。传 classId 时校验班级归属，防止改 URL 越权。 */
+/**
+ * 教学工作台页面。
+ *  - TEACHER：只能进入自己的班级；
+ *  - ADMIN：超级管理员，可跨教师查看和修改全部教学数据；
+ *  - STUDENT：禁止进入。
+ */
 export const requireTeacherPage = cache(async (classId?: string): Promise<SessionPayload> => {
   const s = await requireUserPage();
-  if (s.role !== "TEACHER") redirect("/403");
+  if (s.role !== "TEACHER" && s.role !== "ADMIN") redirect("/403");
   if (classId) {
-    const cls = await prisma.classGroup.findUnique({
-      where: { id: classId },
-      select: { teacherId: true },
-    });
-    if (!cls || cls.teacherId !== s.uid) redirect("/403");
+    try {
+      await assertClassAccess(s, classId, { write: true });
+    } catch (e) {
+      if (e instanceof ForbiddenError) redirect("/403");
+      throw e;
+    }
   }
   return s;
 });
@@ -109,9 +128,10 @@ export async function assertAdmin(): Promise<SessionPayload> {
   return s;
 }
 
+/** 教学写接口：教师限本人班级，ADMIN 拥有最高数据管理权限。 */
 export async function assertTeacher(classId?: string): Promise<SessionPayload> {
   const s = await assertUser();
-  if (s.role !== "TEACHER") throw new ForbiddenError("仅教师可操作");
+  if (s.role !== "TEACHER" && s.role !== "ADMIN") throw new ForbiddenError("仅教师或管理员可操作");
   if (classId) await assertClassAccess(s, classId, { write: true });
   return s;
 }
@@ -124,14 +144,14 @@ export async function assertStudent(): Promise<SessionPayload & { sid: string }>
 
 /**
  * 班级访问校验：
- *  - ADMIN 可读，不可写
+ *  - ADMIN 为超级管理员，可跨班级读写
  *  - TEACHER 必须是该班班主任，读写皆可
  *  - STUDENT 一律拒绝（学生走个人接口，不碰班级聚合数据）
  */
 export async function assertClassAccess(
   session: SessionPayload,
   classId: string,
-  opts: { write?: boolean } = {}
+  _opts: { write?: boolean } = {}
 ): Promise<void> {
   if (session.role === "STUDENT") throw new ForbiddenError();
   const cls = await prisma.classGroup.findUnique({
@@ -140,9 +160,6 @@ export async function assertClassAccess(
   });
   if (!cls) throw new ForbiddenError("班级不存在");
 
-  if (session.role === "ADMIN") {
-    if (opts.write) throw new ForbiddenError("管理员不可修改教学数据");
-    return;
-  }
+  if (session.role === "ADMIN") return;
   if (cls.teacherId !== session.uid) throw new ForbiddenError("这不是你带的班级");
 }

@@ -32,11 +32,12 @@ export const studentNav: NavItem[] = [
 
 export const adminNav: NavItem[] = [
   { href: "/admin", label: "全局总览", icon: "admin" },
+  { href: "/teacher", label: "教学工作台", icon: "classes" },
   { href: "/admin/teachers", label: "教师管理", icon: "users" },
   { href: "/admin/audit", label: "操作审计", icon: "overview" },
   { href: "/admin/demo", label: "演示数据", icon: "demo" },
-  { href: "/admin/exam", label: "考试概览", icon: "exam" },
-  { href: "/admin/kb", label: "公共知识库", icon: "kb" },
+  { href: "/admin/exam", label: "考试管理", icon: "exam" },
+  { href: "/admin/kb", label: "知识库管理", icon: "kb" },
   { href: "/admin/agent", label: "AI 助手", icon: "agent" },
   { href: "/admin/settings", label: "系统设置", icon: "settings" },
 ];

@@ -1,7 +1,7 @@
 /**
  * 教师资料：创建上传任务 / 列出自己名下的资料。
  *
- * 资源边界是 teacherId：这里不做任何跨教师查询，ADMIN 与学生也进不来。
+ * TEACHER 仅列出本人私有资料；ADMIN 可列出全部教师资料与公共资料。
  * 创建时只登记元信息，真正的分片写入在 [id]/route.ts。
  */
 import crypto from "node:crypto";
@@ -77,7 +77,10 @@ export async function GET() {
     const session = await requireExamTeacher();
     // 不返回 textContent：可能十几万字，列表页用不到
     const items = await prisma.kbDocument.findMany({
-      where: { ownerId: session.uid, scope: "TEACHER_PRIVATE" },
+      where:
+        session.role === "ADMIN"
+          ? {}
+          : { ownerId: session.uid, scope: "TEACHER_PRIVATE" },
       orderBy: { createdAt: "desc" },
       take: 50,
       select: {

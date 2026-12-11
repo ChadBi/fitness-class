@@ -10,11 +10,24 @@
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 
-export function RoutineActions({ routineId, name }: { routineId: string; name: string }) {
+export function RoutineActions({
+  routineId,
+  name,
+  canArchive = true,
+}: {
+  routineId: string;
+  name: string;
+  /** TEACHER 仅本人创建；ADMIN 不限。默认值兼容旧调用。 */
+  canArchive?: boolean;
+}) {
   const router = useRouter();
   const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
+
+  if (!canArchive) {
+    return <span className="text-[11px] text-sub">—</span>;
+  }
 
   const archive = () => {
     startTransition(async () => {

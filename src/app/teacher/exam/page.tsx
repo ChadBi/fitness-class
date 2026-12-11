@@ -9,7 +9,7 @@ import { requireTeacherPage } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db";
 import { autoCloseExpiredExams } from "@/lib/exam/auto-close";
 import { examWindow, WINDOW_LABEL } from "@/lib/exam/window";
-import { teacherNav } from "@/lib/nav";
+import { adminNav, teacherNav } from "@/lib/nav";
 
 export const dynamic = "force-dynamic";
 
@@ -29,19 +29,22 @@ export default async function TeacherExamPage({
   searchParams?: Promise<{ createExamBankId?: string }>;
 }) {
   const session = await requireTeacherPage();
+  const isAdmin = session.role === "ADMIN";
   const sp = (await searchParams) ?? {};
-  // 到期考试惰性收卷：先写状态再查列表，教师看到的就是最终结果
-  await autoCloseExpiredExams(session.uid);
+  // 到期考试惰性收卷：先写状态再查列表；ADMIN 扫描全校，TEACHER 仅本人班级
+  await autoCloseExpiredExams(session.uid, isAdmin);
 
   const [kbDocs, banks, exams, classes, groups] = await Promise.all([
     prisma.kbDocument.count({
       where: {
         status: "PARSED",
-        OR: [{ ownerId: session.uid, scope: "TEACHER_PRIVATE" }, { scope: "PUBLIC" }],
+        ...(isAdmin
+          ? {}
+          : { OR: [{ ownerId: session.uid, scope: "TEACHER_PRIVATE" as const }, { scope: "PUBLIC" as const }] }),
       },
     }),
     prisma.questionBank.findMany({
-      where: { teacherId: session.uid },
+      where: isAdmin ? {} : { teacherId: session.uid },
       orderBy: { createdAt: "desc" },
       take: 50,
       select: {
@@ -52,7 +55,7 @@ export default async function TeacherExamPage({
       },
     }),
     prisma.exam.findMany({
-      where: { class: { teacherId: session.uid } },
+      where: isAdmin ? {} : { class: { teacherId: session.uid } },
       orderBy: { createdAt: "desc" },
       take: 50,
       select: {
@@ -68,13 +71,16 @@ export default async function TeacherExamPage({
       },
     }),
     prisma.classGroup.findMany({
-      where: { teacherId: session.uid, status: "ACTIVE" },
+      where: {
+        status: "ACTIVE",
+        ...(isAdmin ? {} : { teacherId: session.uid }),
+      },
       orderBy: { createdAt: "asc" },
-      select: { id: true, name: true },
+      select: { id: true, name: true, teacher: { select: { displayName: true } } },
     }),
     prisma.question.groupBy({
       by: ["bankId", "status"],
-      where: { bank: { teacherId: session.uid } },
+      where: isAdmin ? {} : { bank: { teacherId: session.uid } },
       _count: { _all: true },
     }),
   ]);
@@ -118,15 +124,18 @@ export default async function TeacherExamPage({
 
   return (
     <AppShell
-      role="TEACHER"
+      role={session.role}
       userName={session.name}
-      subtitle="考试与题库 · 工作台"
-      nav={teacherNav()}
+      subtitle={isAdmin ? "考试与题库 · 全校工作台" : "考试与题库 · 工作台"}
+      nav={isAdmin ? adminNav : teacherNav()}
     >
       <ExamWorkbench
         banks={bankItems}
         exams={examItems}
-        classes={classes}
+        classes={classes.map((c) => ({
+          id: c.id,
+          name: isAdmin ? `${c.name}（${c.teacher.displayName}）` : c.name,
+        }))}
         bankOptions={bankItems.map((b) => ({ id: b.id, title: b.title, published: b.published }))}
         initialExamBankId={sp.createExamBankId}
         stats={{

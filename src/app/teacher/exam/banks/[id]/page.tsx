@@ -5,7 +5,7 @@ import { BankDetail, type BankQuestion } from "@/components/exam/bank-detail";
 import { requireTeacherPage } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db";
 import { listActiveJobs } from "@/lib/exam/generation";
-import { teacherNav } from "@/lib/nav";
+import { adminNav, teacherNav } from "@/lib/nav";
 import type { Difficulty, QuestionType } from "@/lib/exam/types";
 
 export const dynamic = "force-dynamic";
@@ -17,9 +17,13 @@ function toOptions(value: unknown): string[] {
 export default async function BankDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const session = await requireTeacherPage();
+  const isAdmin = session.role === "ADMIN";
 
   const bank = await prisma.questionBank.findFirst({
-    where: { id, teacherId: session.uid },
+    where: {
+      id,
+      ...(isAdmin ? {} : { teacherId: session.uid }),
+    },
     select: { id: true, title: true },
   });
   if (!bank) notFound();
@@ -28,7 +32,9 @@ export default async function BankDetailPage({ params }: { params: Promise<{ id:
     prisma.kbDocument.findMany({
       where: {
         status: "PARSED",
-        OR: [{ ownerId: session.uid, scope: "TEACHER_PRIVATE" }, { scope: "PUBLIC" }],
+        ...(isAdmin
+          ? {}
+          : { OR: [{ ownerId: session.uid, scope: "TEACHER_PRIVATE" as const }, { scope: "PUBLIC" as const }] }),
       },
       orderBy: { createdAt: "desc" },
       take: 100,
@@ -56,7 +62,7 @@ export default async function BankDetailPage({ params }: { params: Promise<{ id:
         materialId: true,
       },
     }),
-    listActiveJobs(id, session.uid),
+    listActiveJobs(id, session.uid, isAdmin),
   ]);
 
   const linked = new Set(links.map((l) => l.materialId));
@@ -75,7 +81,12 @@ export default async function BankDetailPage({ params }: { params: Promise<{ id:
   }));
 
   return (
-    <AppShell role="TEACHER" userName={session.name} subtitle={`考试与题库 · ${bank.title}`} nav={teacherNav()}>
+    <AppShell
+      role={session.role}
+      userName={session.name}
+      subtitle={`考试与题库 · ${bank.title}`}
+      nav={isAdmin ? adminNav : teacherNav()}
+    >
       <BankDetail
         bankId={id}
         bankTitle={bank.title}

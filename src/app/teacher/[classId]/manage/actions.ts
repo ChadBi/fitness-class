@@ -20,9 +20,12 @@ const GRADES: Grade[] = ["FRESHMAN", "SOPHOMORE", "JUNIOR", "SENIOR"];
 
 async function ownClass(classId: string) {
   const session = await requireUserPage();
-  if (session.role !== "TEACHER") redirect("/403");
+  if (session.role !== "TEACHER" && session.role !== "ADMIN") redirect("/403");
   const cls = await prisma.classGroup.findFirst({
-    where: { id: classId, teacherId: session.uid },
+    where: {
+      id: classId,
+      ...(session.role === "ADMIN" ? {} : { teacherId: session.uid }),
+    },
     select: { id: true },
   });
   if (!cls) redirect("/403");

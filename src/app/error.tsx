@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
+import Link from "next/link";
 import { WarningOctagon } from "@phosphor-icons/react/dist/csr/WarningOctagon";
 import { ArrowCounterClockwise } from "@phosphor-icons/react/dist/csr/ArrowCounterClockwise";
 import { House } from "@phosphor-icons/react/dist/csr/House";
@@ -77,10 +78,10 @@ export default function GlobalError({
             <ArrowCounterClockwise size={14} weight="bold" aria-hidden="true" />
             重试
           </button>
-          <a href="/" className="btn-ghost px-5">
+          <Link href="/" className="btn-ghost px-5">
             <House size={14} weight="bold" aria-hidden="true" />
             回到首页
-          </a>
+          </Link>
         </div>
       </div>
     </div>

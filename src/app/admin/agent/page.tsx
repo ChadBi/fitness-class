@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 export default async function AdminAgentPage() {
   const session = await requireAdminPage();
   return (
-    <AppShell role="ADMIN" userName={session.name} subtitle="AI 管理助手（只读）" nav={adminNav}>
+    <AppShell role="ADMIN" userName={session.name} subtitle="AI 管理与教研助手" nav={adminNav}>
       <AgentChat role="ADMIN" mode="page" />
     </AppShell>
   );

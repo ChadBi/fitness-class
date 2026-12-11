@@ -11,11 +11,15 @@ import { useEffect, useRef } from "react";
 export function NewClassDialog({
   action,
   error,
+  teachers,
 }: {
   action: (formData: FormData) => void | Promise<void>;
   /** 上次提交的错误（来自 ?e=xxx），有值时自动重新打开弹窗并显示 */
   error?: string | null;
+  /** 仅 ADMIN 传入：新建班级必须指定有效在职负责教师 */
+  teachers?: Array<{ id: string; displayName: string; loginName: string }>;
 }) {
+  const isAdmin = !!teachers;
   const ref = useRef<HTMLDialogElement>(null);
 
   // 提交失败跳回来时，把弹窗重新打开，否则用户只看到页面顶部一条提示、输入内容也没了
@@ -89,6 +93,23 @@ export function NewClassDialog({
               autoFocus
             />
           </div>
+
+          {isAdmin && (
+            <div className="mb-3">
+              <label className="label" htmlFor="nc-teacher">负责教师</label>
+              <select id="nc-teacher" name="teacherId" className="input" required defaultValue="">
+                <option value="" disabled>请选择在职教师</option>
+                {teachers!.map((teacher) => (
+                  <option key={teacher.id} value={teacher.id}>
+                    {teacher.displayName}（{teacher.loginName}）
+                  </option>
+                ))}
+              </select>
+              {teachers!.length === 0 && (
+                <p className="mt-1 text-[10.5px] text-grade-fail">暂无在职教师，请先在「教师管理」中创建或启用账号。</p>
+              )}
+            </div>
+          )}
 
           <div className="mb-5">
             <label className="label" htmlFor="nc-year">学年</label>

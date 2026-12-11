@@ -1,7 +1,5 @@
-/**
- * 管理员考试概览（只读，不限班级）。
- * 决策：ADMIN 只读、不修改任何教学数据；因此这里没有任何写操作入口。
- */
+/** 管理员考试概览（不限班级），可进入现有考试工作台组卷、发布与查看结果。 */
+import Link from "next/link";
 import { AppShell } from "@/components/app-shell";
 import { Empty, SectionTitle, StatStrip } from "@/components/ui";
 import { requireAdminPage } from "@/lib/auth/guards";
@@ -42,7 +40,13 @@ export default async function AdminExamPage() {
   const attempts = exams.reduce((s, e) => s + e._count.attempts, 0);
 
   return (
-    <AppShell role="ADMIN" userName={session.name} subtitle="考试概览 · 只读" nav={adminNav}>
+    <AppShell
+      role="ADMIN"
+      userName={session.name}
+      subtitle="考试概览 · 全校"
+      nav={adminNav}
+      actions={<Link href="/teacher/exam" className="btn-primary py-1.5 text-[12px]">进入考试工作台</Link>}
+    >
       <div className="w-full space-y-5">
         <StatStrip
           items={[
@@ -51,7 +55,10 @@ export default async function AdminExamPage() {
             { label: "累计答卷", value: attempts, unit: "份" },
           ]}
         />
-        <SectionTitle title="全部考试" desc="管理员只读视图，不修改教学数据；明细请到对应教师的考试结果页查看。" />
+        <SectionTitle
+          title="全部考试"
+          desc="点击右侧「查看结果」可跨教师查看成绩与作答统计；组卷、发布和题库维护请进入考试工作台。"
+        />
         {exams.length === 0 ? (
           <Empty title="还没有考试" desc="教师组卷并发布后，这里会出现记录。" />
         ) : (
@@ -65,7 +72,15 @@ export default async function AdminExamPage() {
                     {e._count.attempts} 人已考 · {TIME_FMT.format(e.createdAt)}
                   </p>
                 </div>
-                <span className="shrink-0 text-[11px] text-sub">{WINDOW_LABEL[examWindow(e)]}</span>
+                <div className="flex shrink-0 items-center gap-3">
+                  <span className="text-[11px] text-sub">{WINDOW_LABEL[examWindow(e)]}</span>
+                  <Link
+                    href={`/teacher/exam/exams/${e.id}`}
+                    className="text-[11.5px] font-semibold text-brand hover:underline"
+                  >
+                    查看结果 →
+                  </Link>
+                </div>
               </div>
             ))}
           </div>

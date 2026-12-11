@@ -24,7 +24,10 @@ export default async function PrintRosterPage({
   const session = await requireTeacherPage();
 
   const cls = await prisma.classGroup.findFirst({
-    where: { id: classId, teacherId: session.uid },
+    where: {
+      id: classId,
+      ...(session.role === "ADMIN" ? {} : { teacherId: session.uid }),
+    },
     select: { name: true, schoolYear: true },
   });
   if (!cls) notFound();

@@ -26,7 +26,14 @@ export async function GET(_req: Request, ctx: Ctx) {
       prisma.kbDocument.findMany({
         where: {
           status: "PARSED",
-          OR: [{ ownerId: session.uid, scope: "TEACHER_PRIVATE" }, { scope: "PUBLIC" }],
+          ...(session.role === "ADMIN"
+            ? {}
+            : {
+                OR: [
+                  { ownerId: session.uid, scope: "TEACHER_PRIVATE" as const },
+                  { scope: "PUBLIC" as const },
+                ],
+              }),
         },
         orderBy: { createdAt: "desc" },
         select: { id: true, fileName: true, charCount: true, createdAt: true },
@@ -74,7 +81,14 @@ export async function PUT(req: Request, ctx: Ctx) {
           where: {
             id: { in: ids },
             status: "PARSED",
-            OR: [{ ownerId: session.uid, scope: "TEACHER_PRIVATE" }, { scope: "PUBLIC" }],
+            ...(session.role === "ADMIN"
+              ? {}
+              : {
+                  OR: [
+                    { ownerId: session.uid, scope: "TEACHER_PRIVATE" as const },
+                    { scope: "PUBLIC" as const },
+                  ],
+                }),
           },
           select: { id: true },
         })

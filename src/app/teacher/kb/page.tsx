@@ -4,7 +4,7 @@ import { KbManager, type KbDocView } from "@/components/kb/kb-manager";
 import { requireTeacherPage } from "@/lib/auth/guards";
 import { prisma } from "@/lib/db";
 import { embeddingConfig } from "@/lib/kb/embedding";
-import { teacherNav } from "@/lib/nav";
+import { adminNav, teacherNav } from "@/lib/nav";
 
 export const dynamic = "force-dynamic";
 
@@ -20,11 +20,12 @@ const TIME_FMT = new Intl.DateTimeFormat("zh-CN", {
 
 export default async function TeacherKbPage() {
   const session = await requireTeacherPage();
+  const isAdmin = session.role === "ADMIN";
   const cfg = embeddingConfig();
 
   const [ownRows, publicRows, classes] = await Promise.all([
     prisma.kbDocument.findMany({
-      where: { ownerId: session.uid, scope: "TEACHER_PRIVATE" },
+      where: isAdmin ? {} : { ownerId: session.uid, scope: "TEACHER_PRIVATE" },
       orderBy: { createdAt: "desc" },
       take: 100,
       select: {
@@ -41,6 +42,7 @@ export default async function TeacherKbPage() {
         embeddingModel: true,
         relPath: true,
         createdAt: true,
+        owner: { select: { displayName: true } },
         _count: { select: { banks: true } },
         classGrants: { select: { classId: true } },
       },
@@ -66,9 +68,12 @@ export default async function TeacherKbPage() {
       },
     }),
     prisma.classGroup.findMany({
-      where: { teacherId: session.uid, status: "ACTIVE" },
+      where: {
+        status: "ACTIVE",
+        ...(isAdmin ? {} : { teacherId: session.uid }),
+      },
       orderBy: { createdAt: "asc" },
-      select: { id: true, name: true },
+      select: { id: true, name: true, teacher: { select: { displayName: true } } },
     }),
   ]);
 
@@ -88,6 +93,7 @@ export default async function TeacherKbPage() {
     canRetry: d.status === "FAILED" && !!d.relPath,
     linkedBanks: d._count.banks,
     grantedClassIds: d.classGrants.map((g) => g.classId),
+    ownerName: d.owner.displayName,
     createdAtLabel: TIME_FMT.format(d.createdAt),
   }));
 
@@ -111,12 +117,20 @@ export default async function TeacherKbPage() {
   }));
 
   return (
-    <AppShell role="TEACHER" userName={session.name} subtitle="共享知识库" nav={teacherNav()}>
+    <AppShell
+      role={session.role}
+      userName={session.name}
+      subtitle={isAdmin ? "知识库管理 · 全部文档" : "共享知识库"}
+      nav={isAdmin ? adminNav : teacherNav()}
+    >
       <KbManager
-        role="TEACHER"
+        role={isAdmin ? "ADMIN" : "TEACHER"}
         ownDocs={ownDocs}
-        publicDocs={publicDocs}
-        classes={classes}
+        publicDocs={isAdmin ? [] : publicDocs}
+        classes={classes.map((c) => ({
+          id: c.id,
+          name: isAdmin ? `${c.name}（${c.teacher.displayName}）` : c.name,
+        }))}
         embeddingEnabled={cfg.enabled}
         embeddingModel={cfg.model}
       />

@@ -86,10 +86,13 @@ export async function POST(req: Request) {
     if (!parsed.success) return jsonBadRequest(parsed.error.issues[0]?.message ?? "参数不合法");
     const { classId, bankId, title, count, points, seed } = parsed.data;
 
-    // 班级归属校验在这里完成；资源边界仍是 teacherId
+    // 班级归属校验在这里完成；TEACHER 的题库边界仍是 teacherId，ADMIN 不限归属
     const session = await requireExamTeacher(classId);
     const bank = await prisma.questionBank.findFirst({
-      where: { id: bankId, teacherId: session.uid },
+      where: {
+        id: bankId,
+        ...(session.role === "ADMIN" ? {} : { teacherId: session.uid }),
+      },
       select: { id: true, title: true },
     });
     if (!bank) return jsonBadRequest("题库不存在");
@@ -182,7 +185,7 @@ export async function GET() {
   try {
     const session = await requireExamTeacher();
     const exams = await prisma.exam.findMany({
-      where: { class: { teacherId: session.uid } },
+      where: session.role === "ADMIN" ? {} : { class: { teacherId: session.uid } },
       orderBy: { createdAt: "desc" },
       take: 50,
       select: {

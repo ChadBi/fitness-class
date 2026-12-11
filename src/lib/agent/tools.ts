@@ -3,7 +3,7 @@
  *  - 所有数据查询与算分均由服务端代码执行，绝不让 LLM 直写 SQL
  *  - 身份边界由服务端 session 强制注入，彻底阻断跨学生/跨教师/管理员越权
  */
-import type { Role } from "@prisma/client";
+import type { Prisma, Role } from "@prisma/client";
 import { z } from "zod";
 import type { SessionPayload } from "@/lib/auth/session";
 import { prisma } from "@/lib/db";
@@ -210,7 +210,15 @@ const ADMIN_TOOLS: OpenAiToolDef[] = [
 export function getToolsForRole(role: Role): OpenAiToolDef[] {
   if (role === "STUDENT") return STUDENT_TOOLS;
   if (role === "TEACHER") return TEACHER_TOOLS;
-  return ADMIN_TOOLS;
+  // ADMIN 保留全校监管工具，同时可使用跨教师的班级/学生/考试/健美操查询。
+  // 两组都含 search_knowledge，按函数名去重后再交给模型。
+  const tools = [...ADMIN_TOOLS, ...TEACHER_TOOLS];
+  return [...new Map(tools.map((tool) => [tool.function.name, tool])).values()];
+}
+
+/** TEACHER 限本人班级；ADMIN 不限。 */
+function classScope(session: SessionPayload): Prisma.ClassGroupWhereInput {
+  return session.role === "ADMIN" ? {} : { teacherId: session.uid };
 }
 
 /* ─────────────────────────── 工具实现 ─────────────────────────── */
@@ -481,7 +489,7 @@ async function runStudentExams(session: SessionPayload): Promise<ToolExecutionOu
 
 async function runTeacherListClasses(session: SessionPayload): Promise<ToolExecutionOutput> {
   const classes = await prisma.classGroup.findMany({
-    where: { teacherId: session.uid, status: "ACTIVE" },
+    where: { ...classScope(session), status: "ACTIVE" },
     orderBy: { createdAt: "asc" },
     select: {
       id: true,
@@ -545,7 +553,7 @@ async function runTeacherClassAnalysis(session: SessionPayload, args: unknown): 
   const arg = parsed.success ? parsed.data : {};
 
   const classes = await prisma.classGroup.findMany({
-    where: { teacherId: session.uid, status: "ACTIVE" },
+    where: { ...classScope(session), status: "ACTIVE" },
     orderBy: { createdAt: "asc" },
     select: { id: true, name: true, schoolYear: true },
   });
@@ -618,7 +626,7 @@ async function runTeacherStudentCase(session: SessionPayload, args: unknown): Pr
   const kw = parsed.data.keyword;
   const student = await prisma.student.findFirst({
     where: {
-      class: { teacherId: session.uid },
+      class: classScope(session),
       OR: [{ name: { contains: kw } }, { studentNo: { contains: kw } }],
     },
     select: {
@@ -684,7 +692,7 @@ async function runTeacherExams(session: SessionPayload, args: unknown): Promise<
 
   const exams = await prisma.exam.findMany({
     where: {
-      class: { teacherId: session.uid },
+      class: classScope(session),
       ...(classId ? { classId } : {}),
       status: { not: "DRAFT" },
     },
@@ -746,7 +754,7 @@ async function runTeacherAerobics(session: SessionPayload, args: unknown): Promi
   const parsed = z.object({ classId: z.string().optional() }).safeParse(args);
   const classId = parsed.success ? parsed.data.classId : undefined;
   const classes = await prisma.classGroup.findMany({
-    where: { teacherId: session.uid, status: "ACTIVE", ...(classId ? { id: classId } : {}) },
+    where: { ...classScope(session), status: "ACTIVE", ...(classId ? { id: classId } : {}) },
     select: { id: true, name: true },
   });
   const classIds = classes.map((c) => c.id);

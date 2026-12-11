@@ -55,7 +55,7 @@ export async function GET() {
   try {
     const session = await requireExamTeacher();
     const banks = await prisma.questionBank.findMany({
-      where: { teacherId: session.uid },
+      where: session.role === "ADMIN" ? {} : { teacherId: session.uid },
       orderBy: { createdAt: "desc" },
       select: {
         id: true,

@@ -2,7 +2,7 @@ import { notFound } from "next/navigation";
 import { prisma } from "@/lib/db";
 import { requireTeacherPage } from "@/lib/auth/guards";
 import { AppShell } from "@/components/app-shell";
-import { teacherNav } from "@/lib/nav";
+import { adminNav, teacherNav } from "@/lib/nav";
 import { SectionTitle, Empty, GradeBadge } from "@/components/ui";
 import { SubmitButton } from "@/components/submit-button";
 import { Notice } from "../../_components/notice";
@@ -47,7 +47,10 @@ export default async function ManagePage({
   const session = await requireTeacherPage();
 
   const cls = await prisma.classGroup.findFirst({
-    where: { id: classId, teacherId: session.uid },
+    where: {
+      id: classId,
+      ...(session.role === "ADMIN" ? {} : { teacherId: session.uid }),
+    },
     select: {
       name: true,
       schoolYear: true,
@@ -66,9 +69,12 @@ export default async function ManagePage({
   });
   if (!cls) notFound();
 
-  // 转班目标：同一教师名下的其它班级
+  // 转班目标：TEACHER 限本人其它班级；ADMIN 可跨教师选择全校其它班级
   const otherClasses = await prisma.classGroup.findMany({
-    where: { teacherId: session.uid, NOT: { id: classId } },
+    where: {
+      NOT: { id: classId },
+      ...(session.role === "ADMIN" ? {} : { teacherId: session.uid }),
+    },
     select: { id: true, name: true },
     orderBy: { name: "asc" },
   });
@@ -79,10 +85,10 @@ export default async function ManagePage({
 
   return (
     <AppShell
-      role="TEACHER"
+      role={session.role}
       userName={session.name}
       subtitle={`${cls.name} · ${cls.schoolYear} 学年`}
-      nav={teacherNav(classId)}
+      nav={session.role === "ADMIN" ? adminNav : teacherNav(classId)}
     >
       {msg && (
         <Notice ok={!isErr} className="mb-4">

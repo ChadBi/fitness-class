@@ -1,5 +1,6 @@
 /**
- * 教师私有文档 ↔ 班级授权：设置哪些所带班级的学生可在智能体中检索该文档。
+ * 教师私有文档 ↔ 班级授权：TEACHER 仅能授权本人文档给本人班级；
+ * ADMIN 可管理任意教师文档并授权给全校班级。
  */
 import { NextResponse } from "next/server";
 import { z } from "zod";
@@ -20,13 +21,16 @@ const bodySchema = z.object({
 export async function PUT(req: Request, ctx: Ctx) {
   try {
     const session = await assertUser();
-    if (session.role !== "TEACHER") {
-      throw new ForbiddenError("仅教师可配置班级文档授权");
+    if (session.role !== "TEACHER" && session.role !== "ADMIN") {
+      throw new ForbiddenError("仅教师或管理员可配置班级文档授权");
     }
 
     const { id } = await ctx.params;
     const doc = await prisma.kbDocument.findFirst({
-      where: { id, scope: "TEACHER_PRIVATE", ownerId: session.uid },
+      where:
+        session.role === "ADMIN"
+          ? { id, scope: "TEACHER_PRIVATE" }
+          : { id, scope: "TEACHER_PRIVATE", ownerId: session.uid },
       select: { id: true, fileName: true },
     });
     if (!doc) return NextResponse.json({ ok: false, error: "文档不存在" }, { status: 404 });
@@ -43,11 +47,16 @@ export async function PUT(req: Request, ctx: Ctx) {
     const classIds = [...new Set(parsed.data.classIds)];
     if (classIds.length > 0) {
       const ownedClasses = await prisma.classGroup.findMany({
-        where: { id: { in: classIds }, teacherId: session.uid },
+        where: {
+          id: { in: classIds },
+          ...(session.role === "ADMIN" ? {} : { teacherId: session.uid }),
+        },
         select: { id: true },
       });
       if (ownedClasses.length !== classIds.length) {
-        throw new ForbiddenError("只能授权给你自己带的班级");
+        throw new ForbiddenError(
+          session.role === "ADMIN" ? "部分班级不存在" : "只能授权给你自己带的班级"
+        );
       }
     }
 
