@@ -163,8 +163,10 @@ function setWidths(sheet: ExcelJS.Worksheet, widths: number[]) {
 async function renderExcel() {
   const wb = new ExcelJS.Workbook();
   wb.creator = "fitness-class";
-  wb.created = new Date();
-  wb.modified = new Date();
+  // 固定时间戳，避免内容未变也因 ZIP/文档属性时间产生二进制 diff。
+  const generatedAt = new Date(`${data.updatedAt}T00:00:00.000Z`);
+  wb.created = generatedAt;
+  wb.modified = generatedAt;
 
   const versions = wb.addWorksheet("版本计划", { views: [{ state: "frozen", ySplit: 2 }] });
   versions.addRow(["版本", "主题", "状态", "日期", "标签", "目标", "事项数", "已完成"]);
