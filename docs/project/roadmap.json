@@ -22,7 +22,7 @@
     { "version": "v0.4.0", "title": "随堂考试", "status": "released", "date": "2026-11-12", "tag": null, "goal": "资料、AI出题、题库、试卷、答题、判分与报告" },
     { "version": "v0.4.1", "title": "考试系统 v2", "status": "released", "date": "2026-11-13", "tag": null, "goal": "多资料题库、任务化出题、全屏工作台与生产修复" },
     { "version": "v0.5.0", "title": "知识库与多角色智能体", "status": "released", "date": "2026-12-08", "tag": "v0.5.0", "goal": "共享知识库、pgvector混合检索、智能体受控工具与SSE对话" },
-    { "version": "v0.6.0", "title": "体感课堂与工程交付加固", "status": "current", "date": "2026-12-12", "tag": "计划发布 v0.6.0", "goal": "完成3D解剖/肌肉联动/大屏，修复权限与备份，建立长期版本、测试、CI和AI报告制度" },
+    { "version": "v0.6.0", "title": "体感课堂与工程交付加固", "status": "released", "date": "2026-12-12", "tag": "v0.6.0", "goal": "完成3D解剖/肌肉联动/大屏，修复权限与备份，建立长期版本、测试、CI和AI报告制度；main与标签CI均通过" },
     { "version": "v0.6.1", "title": "课堂轮次与任务持久化", "status": "planned", "date": null, "tag": null, "goal": "在真机验证和教师反馈后，再扩展动作库、阈值配置与课堂轮次记录" },
     { "version": "v0.7.0", "title": "数据导出与学生体感报告", "status": "planned", "date": null, "tag": null, "goal": "通用数据导出、学生只读体感报告与智能体查询；不做教育部固定模板承诺" },
     { "version": "v0.8.0", "title": "数据可靠性与运维", "status": "planned", "date": null, "tag": null, "goal": "生产恢复演练、会话安全、外部监控告警和运维闭环" },
