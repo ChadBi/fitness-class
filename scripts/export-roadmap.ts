@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import ExcelJS from "exceljs";
+import JSZip from "jszip";
 
 type Status = "done" | "in_progress" | "planned" | "backlog" | "cancelled" | "pending";
 type VersionStatus = "released" | "current" | "planned";
@@ -230,7 +231,21 @@ async function renderExcel() {
   notes.eachRow((row) => { row.alignment = { vertical: "top", wrapText: true }; });
 
   const out = path.join(root, "docs/project/版本计划.xlsx");
-  await wb.xlsx.writeFile(out);
+  const raw = await wb.xlsx.writeBuffer();
+
+  // ExcelJS 生成的 ZIP 条目带当前时间。统一为固定时间，保证内容不变时字节也不变。
+  const zip = await JSZip.loadAsync(raw);
+  const fixedDate = new Date(`${data.updatedAt}T00:00:00.000Z`);
+  for (const entry of Object.values(zip.files)) {
+    if (!entry.dir) entry.date = fixedDate;
+  }
+  const stable = await zip.generateAsync({
+    type: "nodebuffer",
+    compression: "DEFLATE",
+    compressionOptions: { level: 9 },
+    platform: "DOS",
+  });
+  fs.writeFileSync(out, stable);
   return out;
 }
 
