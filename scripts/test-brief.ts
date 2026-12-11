@@ -2,14 +2,11 @@
  * 班级简报链路测试（mock，不消耗真实额度）
  * 运行：npx tsx scripts/test-brief.ts
  */
-import fs from "node:fs";
 import { PrismaClient } from "@prisma/client";
+import { loadTestEnv } from "./lib/load-env";
 
-// 加载 .env 后再动态导入
-for (const line of fs.readFileSync(".env", "utf8").split("\n")) {
-  const m = line.match(/^\s*([A-Z_][A-Z0-9_]*)\s*=\s*"?([^"]*)"?\s*$/);
-  if (m && !process.env[m[1]]) process.env[m[1]] = m[2];
-}
+// 加载 .env 后再动态导入；CI 可直接注入环境变量而无需 .env。
+loadTestEnv();
 
 let pass = 0;
 let fail = 0;
