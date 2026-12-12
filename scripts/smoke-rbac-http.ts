@@ -14,6 +14,7 @@ import { loadTestEnv } from "./lib/load-env";
 loadTestEnv();
 const prisma = new PrismaClient();
 const BASE_URL = (process.env.BASE_URL ?? "http://127.0.0.1:3000").replace(/\/$/, "");
+const HOST_HEADER = process.env.SMOKE_HOST_HEADER || undefined;
 let pass = 0;
 let fail = 0;
 
@@ -44,6 +45,7 @@ async function request(path: string, jwt: string | null, method = "GET") {
       redirect: "manual",
       headers: {
         ...(jwt ? { Cookie: `fc_session=${jwt}` } : {}),
+        ...(HOST_HEADER ? { Host: HOST_HEADER } : {}),
         ...(method === "DELETE" ? { "Content-Type": "application/json" } : {}),
       },
       ...(method === "DELETE" ? { body: "{}" } : {}),
@@ -139,7 +141,11 @@ async function main() {
   // 用空 classIds 验证管理员可进入授权事务；请求体另行发送。
   const grantRes = await fetch(`${BASE_URL}/api/kb/documents/${doc.id}/grants`, {
     method: "PUT",
-    headers: { Cookie: `fc_session=${root}`, "Content-Type": "application/json" },
+    headers: {
+      Cookie: `fc_session=${root}`,
+      "Content-Type": "application/json",
+      ...(HOST_HEADER ? { Host: HOST_HEADER } : {}),
+    },
     body: JSON.stringify({ classIds: [] }),
   });
   check("管理员可管理任意私有文档授权", grantRes.status === 200, `HTTP ${grantRes.status}`);
