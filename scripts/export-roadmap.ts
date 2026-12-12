@@ -245,7 +245,14 @@ async function renderExcel() {
     compressionOptions: { level: 9 },
     platform: "DOS",
   });
-  fs.writeFileSync(out, stable);
+  try {
+    fs.writeFileSync(out, stable);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === "EBUSY" || (e as NodeJS.ErrnoException).code === "EPERM") {
+      throw new Error(`无法写入 ${out}：请先关闭正在占用该文件的 Excel/WPS，再运行 npm run roadmap。`);
+    }
+    throw e;
+  }
   return out;
 }
 
