@@ -1,0 +1,20 @@
+# 跨平台仓库：Shell 脚本必须在 Linux 生产环境保持 LF。
+*.sh text eol=lf
+scripts/*.sh text eol=lf
+deploy/*.sh text eol=lf
+
+# Windows 脚本明确使用 CRLF。
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# 二进制资产不做换行转换。
+*.xlsx binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.webp binary
+*.glb binary
+*.onnx binary
+*.wasm binary
+*.pem binary
