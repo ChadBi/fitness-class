@@ -12,13 +12,13 @@
 [![Next.js](https://img.shields.io/badge/Next.js-15-black)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6)](https://www.typescriptlang.org/)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-pgvector-336791)](https://www.postgresql.org/)
-[![License](https://img.shields.io/badge/license-待补充-lightgrey)](#开源与资产说明)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 [快速开始](#快速开始) · [功能一览](#功能一览) · [版本计划](#版本计划) · [开发规范](#开发与验证) · [部署运维](docs/部署说明.md)
 
 </div>
 
-> **当前版本：v0.6.0（交付加固中）**。核心体测、考试和知识库链路已具备实际使用基础；
+> **当前版本：v0.6.0（已发布，生产部署待核验）**。核心体测、考试和知识库链路已具备实际使用基础；
 > 体感与 3D 功能属于**试验域**，真机阈值、设备兼容性和课堂稳定性仍在待验证清单中。
 
 ---
@@ -207,12 +207,14 @@ npm run roadmap
 - 国标评分依据《国家学生体质健康标准（2014 年修订）》大学部分，原始表格归档于 `ref/jndx/`；
 - 3D 资产来自 BodyParts3D 4.0（CC BY 4.0），浏览器打包资产来自 `ashemag/human-atlas`（MIT），
   署名与来源见 [解剖模型资产试用](docs/解剖模型资产试用.md)；
-- 本仓库未统一添加开源许可证。公开可见不等于可任意复制、商用或再分发；
-  如需对外开放源码授权，应先结合 `ref/` 参考材料、字体、图片和第三方资产补充 LICENSE 与 NOTICE。
+- 本项目**自有代码**采用 [MIT License](LICENSE)，版权署名 `ChadBi`；
+- MIT 不覆盖第三方依赖、BodyParts3D / human-atlas 等外部模型与素材，也不覆盖 `ref/` 中的参考表格、
+  学校标识、字体、图片及其他权利主体的材料。再分发前请分别保留其许可证、署名和使用限制；
+- 若后续补充独立设计素材或品牌资产，可在 NOTICE 中单独约定，避免与代码许可证混为一谈。
 
 ## 当前明确未做
 
 - 教育部固定上报模板导出：因可靠模板难以获取而取消，由通用数据导出替代；
 - 把体感 / 考试 / 智能体成绩并入国标体测总分；
 - 未经真实设备验证的动作准确率承诺；
-- 重型图表库、服务端视频推理和不符合 2 核单机约束的基础设施。
+- 重型图表库和服务端视频推理；现有姿态链路优先利用浏览器端算力。
